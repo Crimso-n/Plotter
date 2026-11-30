@@ -1,0 +1,33 @@
+// Test harness: opens a copy of the app with a test hook injected before the last "})();".
+const fs = require('fs'), path = require('path');
+const { chromium } = require('playwright');
+const APP = path.join(__dirname, '..', 'app', 'Drawing-Robot.html');
+const TMP = path.join(__dirname, '.tmp');
+// Names the hook exposes. Later tasks append to this list, never rename.
+const HOOK = ['program', 'marlin', 'G:function(){return G}', 'MK', 'MC'];
+
+function buildCopy() {
+  const s = fs.readFileSync(APP, 'utf8'), i = s.lastIndexOf('})();');
+  const hook = 'window.__t={' + HOOK.map(h => h.includes(':') ? h : h + ':' + h).join(',') + '};';
+  fs.mkdirSync(TMP, { recursive: true });
+  const out = path.join(TMP, 'app.html');
+  fs.writeFileSync(out, s.slice(0, i) + hook + s.slice(i));
+  return out;
+}
+
+async function openApp(viewport = { width: 1440, height: 900 }, opts = {}) {
+  const browser = opts.browser || await chromium.launch();
+  const ctx = await browser.newContext({ viewport, reducedMotion: opts.reducedMotion || 'no-preference' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('file://' + buildCopy());
+  await page.waitForTimeout(opts.wait || 3500);
+  return { browser, ctx, page, errors };
+}
+
+const results = [];
+function check(name, ok, detail = '') { results.push({ name, ok: !!ok, detail }); console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok || !detail ? '' : ' — ' + detail)); }
+function finish() { const f = results.filter(r => !r.ok); console.log(`${results.length - f.length}/${results.length} passed`); process.exit(f.length ? 1 : 0); }
+
+module.exports = { openApp, check, finish, HOOK };

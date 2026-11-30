@@ -294,17 +294,18 @@ function mkSave(){try{localStorage.setItem("pm",JSON.stringify(MK))}catch(e){}}
 function marlin(G){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX());
 function P(d){if(pen===d)return;o.push("M280 P0 S"+(d?MK.dn:MK.up)+(d?" ; pen down":" ; pen up"));o.push("G4 P"+MK.wait);pen=d}
 function Y(i,s){return f(slotY(i)+(s?MK.side:0))}
+var lastF=null;function mv(cmd,F){o.push(cmd+(F!==lastF?" F"+F:""));lastF=F}
 o.push("; Drawing Robot -> Marlin, pen up S"+MK.up+" down S"+MK.dn+", L-slot side "+MK.side+" mm");
-o.push("G21 ; mm","G90 ; absolute");P(false);o.push("G28 X Y ; home");
+o.push("G21 ; mm","G90 ; absolute");P(false);o.push("G28 X Y ; home");lastF=null;
 G.forEach(function(l){var c=l.split(";")[0].trim(),m;
 if(!c){if(l.charAt(0)===";")o.push(l);return}
 if(/^G21|^G90/.test(c))return;
-if((m=/^G([01]) X(-?[\d.]+) Y(-?[\d.]+)/.exec(c))){var d=m[1]==="1";P(d);o.push("G"+m[1]+" X"+m[2]+" Y"+m[3]+" F"+(d?F1:F0));return}
+if((m=/^G([01]) X(-?[\d.]+) Y(-?[\d.]+)/.exec(c))){var d=m[1]==="1";P(d);mv("G"+m[1]+" X"+m[2]+" Y"+m[3],d?F1:F0);return}
 if((m=/^M6 T(\d)/.exec(c))){var t=+m[1];P(false);
-if(t>0){var i=t-1;o.push("; pick T"+t+": jam clamp onto pen, slide along L, pull out");
-o.push("G1 X"+sx+" Y"+Y(i)+" F"+Fs,"G1 Y"+Y(i,1)+" F"+Fs,"G1 X"+dx+" F"+Fs);tool=i}
-else if(tool>=0){var j=tool;o.push("; park T"+(j+1)+": in through the L opening, slide back, pull clamp off");
-o.push("G0 X"+dx+" Y"+Y(j,1)+" F"+F0,"G1 X"+sx+" F"+Fs,"G1 Y"+Y(j)+" F"+Fs,"G1 X"+dx+" F"+Fs);tool=-1}return}
+if(t>0){var i=t-1;o.push("; pick T"+t+": jam clamp onto pen, slide along L, pull out");lastF=null;
+mv("G1 X"+sx+" Y"+Y(i),Fs);mv("G1 Y"+Y(i,1),Fs);mv("G1 X"+dx,Fs);tool=i}
+else if(tool>=0){var j=tool;o.push("; park T"+(j+1)+": in through the L opening, slide back, pull clamp off");lastF=null;
+mv("G0 X"+dx+" Y"+Y(j,1),F0);mv("G1 X"+sx,Fs);mv("G1 Y"+Y(j),Fs);mv("G1 X"+dx,Fs);tool=-1}return}
 if(/^M30/.test(c)){P(false);o.push("M400","M84 ; motors off","; done");return}
 o.push(l)});return o}
 function outG(){return MK.out?marlin(G):G}
