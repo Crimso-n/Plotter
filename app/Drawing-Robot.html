@@ -184,8 +184,11 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 .gh{font-size:13px;font-weight:600;color:var(--pencil);margin:20px 0 4px}
 .srow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-bottom:1px solid var(--rule);font-size:14px}
 .srow .sl{flex:1;min-width:0}
-.stp{display:flex;align-items:center;gap:4px}
+.stp{display:flex;align-items:center;gap:4px}.stp .num{min-width:84px}
 .setab{margin:12px 0 4px}
+.field{min-height:44px;width:180px;border:1px solid var(--rule);border-radius:6px;padding:0 12px;background:var(--panel);font-size:14px}
+.ro{color:var(--pencil);min-width:0}
+.reset{width:100%;margin-top:24px}
 
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);opacity:0;pointer-events:none;background:var(--sel);color:var(--on-sel);font-size:14px;font-weight:500;padding:10px 16px;border-radius:6px;transition:opacity .15s,transform .15s;z-index:30;max-width:calc(100% - 32px)}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -262,7 +265,7 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <div class="pbox" id="psheet"><div class="sh"><b>Pattern</b><div class="seg" id="pmode"><button data-v="same">Same</button><button data-v="step">Step</button></div><span class="cnt"></span><button class="icon-btn sm" id="closeP" aria-label="Close pattern"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div class="pgrid" id="pgrid"></div><div id="psli"></div></div>
 </div>
-<button class="paperpill" id="paperPill"></button>
+<div class="group" id="paperBox"></div>
 </div>
 <div class="pfoot"><button class="primary next" data-next="style">Next: Style</button></div>
 </section>
@@ -311,7 +314,6 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <div class="pbody">
 <div><h2 id="h-plot">Send it to the plotter</h2><p class="help">Load paper and pens, then start the job.</p></div>
 <div class="xgrid" id="xgrid"></div>
-<div class="mach"><div><b id="mt"></b><span id="ms"></span></div><button class="icon-btn sm" id="tm" aria-label="Fewer teeth"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M6 12h12"/></svg></button><span class="num" id="mn"></span><button class="icon-btn sm" id="tp" aria-label="More teeth"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M6 12h12M12 6v12"/></svg></button></div>
 </div>
 <div class="pfoot xb"><button class="secondary" id="copy"><span>Copy G-code</span></button><button class="primary" id="send"><span>Save .gcode</span></button></div>
 </section>
@@ -342,7 +344,7 @@ function setSheet(){var d=PAPERS[PAP.sz]||PAPERS.A3;SHW=d[0];SHH=d[1];AW=PAP.por
 function dockX(){return -RK.dock}function slotX(){return -(RK.dock+11)}function slotY(i){return BH/2+(i-1.5)*RK.pitch}
 function toM(x,y){if(!PAP.port)return[x,y];return PAP.turn==="cw"?[AH-y,x]:[y,AW-x]}
 // Marlin output (SKR Mini E3 V3). Pen lift = servo 0 (M280). Tool swap = L-slot rack moves.
-var MK={up:90,dn:30,wait:150,side:15,swap:15,trav:120,out:1};
+var MK={up:90,dn:30,wait:150,side:15,swap:15,trav:120,out:1,host:"esp3d.local"};
 try{var pm0=JSON.parse(localStorage.getItem("pm")||"{}");for(var q in pm0)if(q in MK)MK[q]=pm0[q]}catch(e){}
 function mkSave(){try{localStorage.setItem("pm",JSON.stringify(MK))}catch(e){}}
 function marlin(G){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX());
@@ -365,11 +367,11 @@ o.push(l)});return o}
 function outG(){return MK.out?marlin(G):G}
 function grid(n){var cw=AW/n,ny=Math.max(1,Math.round(AH/cw));return{nx:n,ny:ny,cw:cw,ch:AH/ny}}
 var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,200]},det={contour:160,pixel:60,circles:80,cc:90},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,sp=3,showTrav=true;
-var MC={teeth:20,pitch:2,spr:400,rate:2000,feed:40,acc:800},ST={theme:"light",trav:1,auto:1,spd:1,follow:1};
+var MC={teeth:20,pitch:2,spr:200,micro:16,rate:2000,feed:40,acc:800},ST={theme:"light",trav:1,auto:1,spd:1,follow:1};
 try{var sv=JSON.parse(localStorage.getItem("ps")||"{}");for(var q in sv){if(q in ST)ST[q]=sv[q];else if(q in MC)MC[q]=sv[q]}if(sv.psz)PAP.sz=sv.psz;PAP.port=!!sv.pport;if(sv.pturn)PAP.turn=sv.pturn;if(sv.rdock)RK.dock=sv.rdock;if(sv.rpitch)RK.pitch=sv.rpitch}catch(e){}
 setSheet();
 showTrav=!!ST.trav;
-function save(){try{localStorage.setItem("ps",JSON.stringify({theme:ST.theme,trav:ST.trav,auto:ST.auto,spd:ST.spd,follow:ST.follow,teeth:MC.teeth,feed:MC.feed,acc:MC.acc,psz:PAP.sz,pport:PAP.port,pturn:PAP.turn,rdock:RK.dock,rpitch:RK.pitch}))}catch(e){}}
+function save(){try{localStorage.setItem("ps",JSON.stringify({theme:ST.theme,trav:ST.trav,auto:ST.auto,spd:ST.spd,follow:ST.follow,teeth:MC.teeth,micro:MC.micro,feed:MC.feed,acc:MC.acc,psz:PAP.sz,pport:PAP.port,pturn:PAP.turn,rdock:RK.dock,rpitch:RK.pitch}))}catch(e){}}
 var M=[],G=[],tot=1,TS=1,STAT={};
 function f(n){return n.toFixed(1)}
 function isV(n){var o=step==="preview"||step==="plot";if(n==="preview")return o;if(n==="import"||n==="slice")return!o&&!useShapes;if(n==="design")return!o&&useShapes;if(n==="settings")return setOpen;return false}
@@ -617,16 +619,15 @@ $("#inkr").oninput=function(e){INK=+e.target.value/100;$("#inkv").textContent=e.
 $("#tFit").onclick=function(e){var b=e.target.closest("button");if(!b)return;FIT=+b.dataset.v===1;modeUI();drawImport()};
 $("#tOut").onclick=function(e){var b=e.target.closest("button");if(!b)return;oc=+b.dataset.v;modeUI()};
 function fm(s){s=Math.round(s);return s>=3600?Math.floor(s/3600)+"h "+Math.round(s%3600/60)+"m":Math.floor(s/60)+":"+("0"+(s%60)).slice(-2)}
+function stepsPerMm(){return MC.spr*MC.micro/(MC.teeth*MC.pitch)}
 function mach(){var spm=MC.spr/(MC.teeth*MC.pitch);return{spm:spm,vmax:MC.rate/spm}}
 function est(){if(!M.length)return 0;var q=mach(),vd=Math.min(MC.feed,q.vmax),a=MC.acc,t=STAT.tc*4,run=0,i,m;
 function fl(v,l){return l<v*v/a?2*Math.sqrt(l/a):l/v+v/a}
 for(i=0;i<M.length;i++){m=M[i];if(m.k==="draw")run+=m.l;else{if(run){t+=fl(vd,run);run=0}if(m.k==="travel")t+=fl(q.vmax,m.l)}}
 if(run)t+=fl(vd,run);return t}
-function mUI(){var q=mach();$("#mt").textContent=MC.teeth+"-tooth GT2, "+MC.pitch+" mm belt";$("#ms").textContent=q.spm.toFixed(1)+" steps/mm, max "+Math.round(q.vmax)+" mm/s, draw "+Math.round(Math.min(MC.feed,q.vmax))+" mm/s";$("#mn").textContent=MC.teeth}
+function mUI(){}
 function xgrid(){var a=[[STAT.sk.toLocaleString(),"strokes"],[(STAT.draw/1000).toFixed(2)+" m","drawing distance"],[(STAT.trav/1000).toFixed(2)+" m","pen-up distance"],[STAT.tc,"tool changes"],["≈ "+fm(est()),"run time on machine"],[STAT.lines.toLocaleString(),"G-code lines"]];
 $("#xgrid").innerHTML=a.map(function(x){return'<div class="xt"><b>'+x[0]+'</b><span>'+x[1]+'</span></div>'}).join("");mUI()}
-function tch(d){MC.teeth=Math.max(10,Math.min(40,MC.teeth+d));save();if(STAT.sk!=null)xgrid();else mUI()}
-$("#tm").onclick=function(){tch(-2)};$("#tp").onclick=function(){tch(2)};
 $("#trav").classList.toggle("on",showTrav);
 function setTrav(v){ST.trav=v?1:0;showTrav=!!v;$("#trav").classList.toggle("on",showTrav);dirty=true;save();if(isV("settings"))setUI();if(isV("design"))dpaint()}
 $("#trav").onclick=function(){setTrav(!showTrav)};
@@ -634,33 +635,38 @@ function spdUI(){[].forEach.call($("#spd").children,function(x){x.classList.togg
 function mch(){save();if(STAT.sk!=null)xgrid();else mUI();setUI()}
 function setUI(){var L=$("#setl");if(!L)return;L.innerHTML="";
 function hd(t){var h=document.createElement("div");h.className="gh";h.textContent=t;L.appendChild(h)}
-function row(t,el){var r=document.createElement("div");r.className="srow";var l=document.createElement("span");l.className="sl";l.textContent=t;r.appendChild(l);r.appendChild(el);L.appendChild(r)}
+function row(t,el){if(el.tagName==="BUTTON"&&!el.textContent.trim())el.setAttribute("aria-label",t);var r=document.createElement("div");r.className="srow";var l=document.createElement("span");l.className="sl";l.textContent=t;r.appendChild(l);r.appendChild(el);L.appendChild(r)}
 function sg(o,v,cb){var d=document.createElement("div");d.className="seg";o.forEach(function(t,i){var b=document.createElement("button");b.textContent=t;b.className=i===v?"on":"";b.onclick=function(){cb(i)};d.appendChild(b)});return d}
 function tg(v,cb){var b=document.createElement("button");b.className="tg"+(v?" on":"");b.onclick=function(){cb(v?0:1)};return b}
 function sp2(v,u,mn,mx,sd,cb){var d=document.createElement("div");d.className="stp";[["−",-sd],["+",sd]].forEach(function(x,i){var b=document.createElement("button");b.className="icon-btn sm";b.setAttribute("aria-label",i?"Increase":"Decrease");b.innerHTML='<svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M6 12h12'+(i?"M12 6v12":"")+'"/></svg>';b.onclick=function(){cb(Math.max(mn,Math.min(mx,v+x[1])))};d.appendChild(b);if(!i){var n=document.createElement("span");n.className="num";n.textContent=v+u;d.appendChild(n)}});return d}
-var TB=["general","paper","machine"],tb=document.createElement("div");tb.className="setab";tb.appendChild(sg(["General","Paper","Machine"],TB.indexOf(stab),function(i){stab=TB[i];setUI()}));L.appendChild(tb);
-if(stab==="general"){hd("Appearance");row("Theme",sg(["Dark","Light"],ST.theme==="dark"?0:1,function(i){theme(i?"light":"dark")}));
-hd("Preview");row("Travel lines",tg(ST.trav,setTrav));row("Auto-play after slicing",tg(ST.auto,function(v){ST.auto=v;save();setUI()}));
-row("Default speed",sg(["1×","2×","5×","25×"],[1,2,5,25].indexOf(ST.spd),function(i){ST.spd=speed=[1,2,5,25][i];spdUI();save();setUI()}));
-row("Follow G-code",tg(ST.follow,function(v){ST.follow=v;save();setFollow(!!v);setUI()}))}
-else if(stab==="paper"){hd("Paper (the machine bed is always A3 landscape)");
-row("Size",sg(["A3","A4","A5","A6"],["A3","A4","A5","A6"].indexOf(PAP.sz),function(i){PAP.sz=["A3","A4","A5","A6"][i];setPaper()}));
-row("Orientation",sg(["Landscape","Portrait"],PAP.port?1:0,function(i){PAP.port=i===1;setPaper()}));
-if(PAP.port)row("Turn onto bed",sg(["CW","CCW"],PAP.turn==="cw"?0:1,function(i){PAP.turn=i?"ccw":"cw";setPaper()}));
-hd("Tool rack, left short edge");row("Distance from sheet",sp2(RK.dock," mm",5,60,1,function(v){RK.dock=v;rkChange()}));row("Slot spacing",sp2(RK.pitch," mm",25,60,1,function(v){RK.pitch=v;rkChange()}))}
-else{hd("Machine");row("Pulley teeth",sp2(MC.teeth,"",10,40,2,function(v){MC.teeth=v;mch()}));row("Draw speed",sp2(MC.feed," mm/s",10,100,5,function(v){MC.feed=v;mch()}));row("Acceleration",sp2(MC.acc," mm/s²",200,2000,100,function(v){MC.acc=v;mch()}));
 function mkSet(k){return function(v){MK[k]=v;mkSave();setUI()}}
-hd("Marlin output (SKR Mini E3)");row("Export for Marlin",tg(MK.out,mkSet("out")));
-row("Travel speed",sp2(MK.trav," mm/s",30,200,10,mkSet("trav")));row("Pen up angle",sp2(MK.up,"°",0,180,5,mkSet("up")));row("Pen down angle",sp2(MK.dn,"°",0,180,5,mkSet("dn")));row("Servo wait",sp2(MK.wait," ms",50,1000,50,mkSet("wait")));
-hd("Pen swap, L slot");row("Slide along L",sp2(MK.side," mm",-30,30,1,mkSet("side")));row("Swap speed",sp2(MK.swap," mm/s",5,50,5,mkSet("swap")));
-var rb=document.createElement("button");rb.className="big alt";rb.innerHTML="<span>Reset to defaults</span>";rb.onclick=function(){ST.auto=1;ST.spd=speed=1;ST.follow=1;MC.teeth=20;MC.feed=40;MC.acc=800;spdUI();setTrav(true);theme("dark");mch();toast("Settings reset")};L.appendChild(rb)}}
+hd("Appearance");row("Theme",sg(["Light","Dark"],ST.theme==="dark"?1:0,function(i){theme(i?"dark":"light")}));
+row("Show pen-up moves",tg(ST.trav,setTrav));row("Auto-play after slicing",tg(ST.auto,function(v){ST.auto=v;save();setUI()}));
+row("Playback speed",sg(["1×","2×","5×","25×"],[1,2,5,25].indexOf(ST.spd),function(i){ST.spd=speed=[1,2,5,25][i];spdUI();save();setUI()}));
+row("Follow G-code",tg(ST.follow,function(v){ST.follow=v;save();setFollow(!!v);setUI()}));
+hd("Machine");row("Pulley teeth",sp2(MC.teeth,"",10,40,2,function(v){MC.teeth=v;mch()}));
+row("Microsteps",sg(["8","16","32"],[8,16,32].indexOf(MC.micro),function(i){MC.micro=[8,16,32][i];mch()}));
+var ro=document.createElement("span");ro.className="num ro";ro.textContent=Math.round(stepsPerMm()*10)/10+" steps/mm";row("Steps per mm",ro);
+row("Draw speed",sp2(MC.feed," mm/s",10,100,5,function(v){MC.feed=v;mch()}));row("Travel speed",sp2(MK.trav," mm/s",30,200,10,mkSet("trav")));
+row("Acceleration",sp2(MC.acc," mm/s²",200,2000,100,function(v){MC.acc=v;mch()}));
+hd("Pen lift");row("Pen up angle",sp2(MK.up,"°",0,180,5,mkSet("up")));row("Pen down angle",sp2(MK.dn,"°",0,180,5,mkSet("dn")));row("Servo wait",sp2(MK.wait," ms",50,1000,50,mkSet("wait")));
+hd("Pen rack");row("Distance from sheet",sp2(RK.dock," mm",5,60,1,function(v){RK.dock=v;rkChange()}));row("Slot spacing",sp2(RK.pitch," mm",25,60,1,function(v){RK.pitch=v;rkChange()}));
+row("Slide along L",sp2(MK.side," mm",-30,30,1,mkSet("side")));row("Swap speed",sp2(MK.swap," mm/s",5,50,5,mkSet("swap")));
+hd("Plotter");var ip=document.createElement("input");ip.type="text";ip.className="field";ip.value=MK.host;ip.spellcheck=false;ip.setAttribute("autocapitalize","off");ip.setAttribute("aria-label","Plotter address");ip.onchange=function(){MK.host=ip.value.trim()||"esp3d.local";mkSave()};row("Address",ip);
+row("Export for Marlin",tg(MK.out,mkSet("out")));
+var rb=document.createElement("button");rb.className="secondary reset";rb.textContent="Reset to defaults";rb.onclick=function(){ST.auto=1;ST.spd=speed=1;ST.follow=1;MC.teeth=20;MC.micro=16;MC.feed=40;MC.acc=800;MK.up=90;MK.dn=30;MK.wait=150;MK.side=15;MK.swap=15;MK.trav=120;MK.out=1;MK.host="esp3d.local";mkSave();spdUI();setTrav(true);theme("light");mch();toast("Settings reset")};L.appendChild(rb)}
 function bigWarn(){if(G.length>500000)toast("Very large program: "+Math.round(G.length/1000)+"k G-code lines, about "+fm(est())+". Lower the detail if playback is slow");else if(est()>7200)toast("Long job: about "+fm(est())+" on the machine")}
 function paperLabel(){return PAP.sz+" "+(PAP.port?"portrait":"landscape")+" · "+SHW+" × "+SHH+" mm"}
-function pillUpdate(){var e=$("#paperPill");if(e)e.textContent="Paper: "+paperLabel()+"  ›"}
+function pillUpdate(){paperUI()}
 function invalidate(){M=[];G=[];STAT={};tot=1;dist=0;lastRep=-1;curLine=-1;spc.style.height="0px";$("#xgrid").innerHTML="";$("#gcount").textContent="";playing=false;icon();layers();dirty=true;paint()}
 function rkChange(){save();invalidate();if(isV("preview"))build();if(isV("settings"))setUI()}
 function setPaper(){setSheet();save();invalidate();rebuildMaps();thumbs();drawImport();dpaint();if(isV("preview"))build();srcUI();pillUpdate();if(isV("settings"))setUI();toast("Paper "+paperLabel())}
-$("#paperPill").onclick=function(){openSet("paper")};
+function paperUI(){var B=$("#paperBox");if(!B)return;B.innerHTML='<p class="glabel">Paper</p>';
+function sgp(o,v,cb,lab){var d=document.createElement("div");d.className="seg";d.setAttribute("role","group");d.setAttribute("aria-label",lab);o.forEach(function(t,i){var b=document.createElement("button");b.textContent=t;b.className=i===v?"on":"";b.onclick=function(){cb(i)};d.appendChild(b)});B.appendChild(d)}
+var Z=["A3","A4","A5","A6"];sgp(Z,Z.indexOf(PAP.sz),function(i){PAP.sz=Z[i];setPaper()},"Paper size");
+sgp(["Landscape","Portrait"],PAP.port?1:0,function(i){PAP.port=i===1;setPaper()},"Orientation");
+if(PAP.port)sgp(["Turn clockwise","Turn counter-clockwise"],PAP.turn==="cw"?0:1,function(i){PAP.turn=i?"ccw":"cw";setPaper()},"Turn onto the bed");
+var n=document.createElement("p");n.className="note";n.textContent=SHW+" × "+SHH+" mm, placed on the A3 bed";B.appendChild(n)}
 function runSlice(){if(busy)return;busy=true;playing=false;var bar=$("#bar"),bl=$("#bl"),bt=$("#doSlice");bt.disabled=true;
 function pr(p,t){bar.style.width=p+"%";bl.textContent=t}
 pr(12,"Reading image");
