@@ -20,6 +20,7 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 "Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
+button:active:not(:disabled){opacity:.82}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 h2{font-size:20px;line-height:1.2;font-weight:600;letter-spacing:-.01em;margin:0}
@@ -692,6 +693,9 @@ onState("Starting…");var c=new XMLHttpRequest();c.open("GET",base+"/command?cm
 c.onerror=c.ontimeout=function(){end(false,far)};
 c.onload=function(){if(c.status>=200&&c.status<300&&!/error/i.test(c.responseText))end(true,"Started on the plotter");else end(false,"The plotter couldn't start the job: "+(c.responseText||"HTTP "+c.status)+".")};c.send()};
 onState("Uploading 0 %");kick();x.send(fd)})}
+// selected state for assistive tech: mirror the visual "on" class as aria-pressed
+function syncPressed(){$$(".seg button,button.tg,#trav").forEach(function(b){var v=String(b.classList.contains("on"));if(b.getAttribute("aria-pressed")!==v)b.setAttribute("aria-pressed",v)})}
+new MutationObserver(function(ms){for(var i=0;i<ms.length;i++)if(ms[i].type==="childList"||ms[i].target.tagName==="BUTTON"){syncPressed();return}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 $("#plotSend").onclick=function(){var b=this,st=$("#sendState");function S(t){st.textContent=t}
 if(!G.length){S("Slice something first");return}
 b.disabled=true;sendToPlotter(MK.host,"drawing.gcode",marlin(G).join("\n"),S).then(function(){b.disabled=false})};

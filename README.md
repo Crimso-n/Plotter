@@ -57,7 +57,7 @@ Wi-Fi under Settings. Set the serial baud to 115200 if it asks. The plotter can 
    If one goes the wrong way, flip `INVERT_X_DIR`/`INVERT_Y_DIR` in `make_config.py` and rebuild, or turn the motor plug around. Finish with `G90`.
 3. `G28 X Y`: homes. Then `M114` should report X-35 Y-5.
 4. Pen angles: try `M280 P0 S90`, `M280 P0 S30` and so on. Note the angle where the pen just clears the paper (up) and where it
-   presses lightly (down). Put both into the app: Settings → Machine → Pen up / Pen down angle.
+   presses lightly (down). Put both into the app: ⚙ Settings → Pen lift.
 5. Plot `test/calibrate.gcode` with a pen held in the clamp. Measure the square. Side ≠ 100 mm → new steps/mm =
    80 × 100 / measured, then `M92 X.. Y..` and `M500`.
 6. Paper offset: if the square isn't 50 mm from the paper corner, the endstop positions differ from the
@@ -66,21 +66,36 @@ Wi-Fi under Settings. Set the serial baud to 115200 if it asks. The plotter can 
 
 ## Drawing workflow
 
-1. Open `app/Drawing-Robot.html` and slice as usual.
-2. Settings → Machine → **Export for Marlin** (on by default). The saved `.gcode` then contains:
-   - `M280 P0 S<up/down>` + `G4` wait, only when the pen state changes (your `G0` = up, `G1` = down),
-   - feedrates (draw speed, travel speed),
-   - `G28 X Y` at the start, `M84` at the end,
-   - every `M6 Tn` expanded into L-slot moves:
-     - **pick:** clamp in at the slot (X −23) → slide along L by *Slide along L* mm → pull out to X −12
-     - **park:** go to the L opening → in to X −23 → slide back to the slot → pull out, so the wall strips the pen off the clamp.
-     The pen is lifted (servo *up*) for the whole swap, so build the rack at pen-up height.
-3. Send it:
-   - **USB:** Pronterface/Printrun (or any serial sender) at 115200 → load file → Print.
-   - **Wi-Fi:** ESP3D page → Files → upload → ▶ (ESP3D streams it to the SKR).
-   - **microSD:** copy to the SKR's card and start with `M23 drawing.gcode` + `M24`.
+Open `app/Drawing-Robot.html` in a browser on your PC or phone. It works offline; with internet it also loads
+its typeface. Four steps run along the top:
 
-Turn *Export for Marlin* off to get your app's original G-code back.
+1. **Image**: choose a picture, draw shapes, or load a 3D model or a route, then pick the paper size and orientation.
+2. **Style**: choose Contour, Pixel or Circles, set contrast/ink/detail, switch pens in the rack on or off, then **Slice**.
+3. **Preview**: watch the exact pen path on the sheet. The mm rulers and the rack are drawn to scale.
+4. **Plot**: **Send to plotter** uploads the job to the ESP3D (up to 3.5 MB) and starts it. Status messages say
+   what's happening: uploading %, started, or what went wrong. **Save .gcode** and **Copy G-code** are there too.
+
+Everything else lives under ⚙ Settings:
+- **Appearance:** light/dark theme and preview options.
+- **Machine:** pulley teeth, microsteps (the steps/mm readout matches the firmware: 80 at 1/16), speeds and acceleration.
+- **Pen lift:** servo angles and wait time.
+- **Pen rack:** distance, slot spacing, L-slot slide and swap speed.
+- **Plotter:** ESP3D address (default `esp3d.local`; use the IP if your phone can't resolve `.local`) and the *Export for Marlin* toggle.
+
+What the Marlin G-code contains (always used by *Send to plotter*, and by Save/Copy while *Export for Marlin* is on):
+- `M280 P0 S<up/down>` + `G4` wait, only when the pen state changes (the app's `G0` = up, `G1` = down)
+- feedrates, written only when they change
+- `G28 X Y` at the start, `M84` at the end
+- every `M6 Tn` expanded into L-slot moves:
+  - **pick:** clamp in at the slot (X −23) → slide along L by *Slide along L* mm → pull out to X −12
+  - **park:** go to the L opening → in to X −23 → slide back to the slot → pull out, so the wall strips the pen off the clamp.
+  The pen is lifted for the whole swap, so build the rack at pen-up height.
+
+Other ways to run a saved file: USB through Pronterface/Printrun at 115200, or the SKR's microSD with `M23 drawing.gcode` + `M24`.
+
+### App tests
+`node tests/test-export.js`, `node tests/test-shell.js`, `node tests/test-settings.js`, `node tests/test-send.js`.
+They need Node and Playwright with Chromium. `tests/mock-esp3d.js` stands in for the plotter.
 
 ## Rebuilding Marlin
 

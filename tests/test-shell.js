@@ -51,6 +51,19 @@ function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min
   }
   small = [...new Set(small)];
   check('targets: buttons ≥ 44×44 at 375', small.length === 0, small.slice(0, 8).join(', '));
+  // pre-delivery checklist (Task 7)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => __t.go('style')); await page.waitForTimeout(300); await page.click('#gear'); await page.waitForTimeout(300);
+  const mism = await page.$$eval('.seg button, button.tg, #trav', bs => bs.filter(b => b.getClientRects().length).filter(b => b.getAttribute('aria-pressed') !== String(b.classList.contains('on'))).map(b => (b.textContent.trim() || b.getAttribute('aria-label') || b.id).slice(0, 18)));
+  check('a11y: toggles and segments announce their state (aria-pressed)', mism.length === 0, mism.slice(0, 6).join(', '));
+  await page.keyboard.press('Escape');
+  const active = await page.evaluate(() => [...document.styleSheets].some(ss => { let rs = []; try { rs = [...ss.cssRules] } catch (e) {} return rs.some(r => r.selectorText && /button:active|\.primary:active/.test(r.selectorText)) }));
+  check('feedback: buttons have a pressed (:active) style', active, '');
+  for (const [w, h] of [[844, 390], [667, 375]]) {
+    await page.setViewportSize({ width: w, height: h }); let bad = [];
+    for (const st of ['image', 'style', 'preview', 'plot']) { await page.evaluate(x => __t.go(x), st); await page.waitForTimeout(250); const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); const vis = await page.$eval('.pane[data-p=' + st + '] .pfoot button', b => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.height > 0 }); if (o > 0 || !vis) bad.push(st + (o > 0 ? ':hscroll' : ':cta-hidden')) }
+    check('landscape ' + w + 'x' + h + ': no h-scroll, primary button visible', bad.length === 0, bad.join(','));
+  }
   // rulers + mat (Task 3)
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => { __t.setTheme('light'); __t.go('preview'); __t.pause() }); await page.waitForTimeout(600);
@@ -73,5 +86,9 @@ function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min
   check('mat: follows theme switch (dark #14171A)', dk.mat.join() === '20,23,26,255', dk.mat.join());
   await page.evaluate(() => __t.setTheme('light'));
   check('no page errors', errors.length === 0, errors.join('; '));
-  await browser.close(); finish();
+  await browser.close();
+  const rm = await openApp({ width: 390, height: 844 }, { reducedMotion: 'reduce' });
+  const dur = await rm.page.$eval('.steps button', b => getComputedStyle(b).transitionDuration);
+  check('reducedMotion: transitions are 0s', /^0s(, 0s)*$/.test(dur), dur);
+  await rm.browser.close(); finish();
 })();
