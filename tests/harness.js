@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const APP = path.join(__dirname, '..', 'app', 'Drawing-Robot.html');
 const TMP = path.join(__dirname, '.tmp');
 // Names the hook exposes. Later tasks append to this list, never rename.
-const HOOK = ['program', 'marlin', 'G:function(){return G}', 'MK', 'MC'];
+const HOOK = ['program', 'marlin', 'G:function(){return G}', 'MK', 'MC', 'go', 'setTheme:theme'];
 
 function buildCopy() {
   const s = fs.readFileSync(APP, 'utf8'), i = s.lastIndexOf('})();');
