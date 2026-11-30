@@ -336,7 +336,7 @@ var $=function(s){return document.querySelector(s)},$$=function(s){return docume
 var PENS=[{c:"#12a8c9",n:"Cyan",a:15,on:1,ox:-.14,oy:-.14},{c:"#d6338a",n:"Magenta",a:75,on:1,ox:.14,oy:-.1},{c:"#f2c318",n:"Yellow",a:0,on:1,ox:0,oy:.14},{c:"#26262b",n:"Black",a:45,on:1,ox:.1,oy:.12}];
 var ORDER=[2,1,0,3],TRAV="rgba(150,128,110,.95)",RAIL="rgba(150,128,110,.35)";
 var RATE={draw:24,travel:80,park:17,pick:17,end:17};
-var BW=420,BH=297,VX=-44,VY=-6,VW=BW+52,VH=BH+12,PW=.45,LH=21,RK={dock:12,pitch:35},GN=120;
+var BW=420,BH=297,VX=-74,VY=-18,VW=BW+86,VH=BH+30,PW=.45,LH=21,RK={dock:12,pitch:35},GN=120;
 var PAPERS={A3:[420,297],A4:[297,210],A5:[210,148],A6:[148,105]},PAP={sz:"A3",port:false,turn:"cw"},AW=420,AH=297,SHW=420,SHH=297,GL=420,OX=0,OY=61.5,FIT=false;
 function setSheet(){var d=PAPERS[PAP.sz]||PAPERS.A3;SHW=d[0];SHH=d[1];AW=PAP.port?SHH:SHW;AH=PAP.port?SHW:SHH;GL=Math.max(AW,AH);OX=(GL-AW)/2;OY=(GL-AH)/2;GN=Math.max(120,Math.min(300,Math.round(GL/1.4)));PS=mkPS()}
 function dockX(){return -RK.dock}function slotX(){return -(RK.dock+11)}function slotY(i){return BH/2+(i-1.5)*RK.pitch}
@@ -518,18 +518,35 @@ function build(){
 var bx=$("#in"),aw=bx.clientWidth,ah=bx.clientHeight;if(aw<20||ah<20)return;W=Math.floor(Math.min(aw,ah*VW/VH));sc=W/VW;H=Math.round(VH*sc);cv.style.width=W+"px";cv.style.height=H+"px";dpr=Math.min(window.devicePixelRatio||1,2);
 [cv,stat,trail,tt].forEach(function(c){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)});
 var s=stat.getContext("2d"),i;s.setTransform(dpr,0,0,dpr,0,0);
-s.save();s.strokeStyle="rgba(255,248,240,.18)";s.lineWidth=1;s.setLineDash([8,6]);rr(s,X(0),Y(0),BW*sc,BH*sc,4);s.stroke();s.restore();
+var BG=css("--bg"),RU=css("--rule"),PC=css("--pencil"),PN=css("--panel");TRAV=css("--pencil");RAIL=RU;
+s.fillStyle=BG;s.fillRect(0,0,W,H);
+s.strokeStyle=RU;s.lineWidth=1;s.globalAlpha=.55;s.beginPath();
+for(var gx=Math.ceil(VX/10)*10;gx<=VX+VW;gx+=10){s.moveTo(Math.round(X(gx))+.5,0);s.lineTo(Math.round(X(gx))+.5,H)}
+for(var gy=Math.ceil(VY/10)*10;gy<=VY+VH;gy+=10){s.moveTo(0,Math.round(Y(gy))+.5);s.lineTo(W,Math.round(Y(gy))+.5)}
+s.stroke();s.globalAlpha=1;
+// rulers: top along the sheet, left beyond the rack. 10 mm minor, 50 mm major + label
+s.strokeStyle=PC;s.fillStyle=PC;s.lineWidth=1;s.font="500 "+Math.max(9,3.4*sc)+"px 'Instrument Sans',system-ui,sans-serif";
+s.beginPath();
+for(var t=0;t<=SHW;t+=10){var L=t%50?3:6,xx=Math.round(X(t))+.5;s.moveTo(xx,Y(-3));s.lineTo(xx,Y(-3-L))}
+s.moveTo(X(0),Math.round(Y(-3))+.5);s.lineTo(X(SHW),Math.round(Y(-3))+.5);
+for(t=0;t<=SHH;t+=10){var L2=t%50?3:6,yy=Math.round(Y(t))+.5;s.moveTo(X(-47),yy);s.lineTo(X(-47-L2),yy)}
+s.moveTo(Math.round(X(-47))+.5,Y(0));s.lineTo(Math.round(X(-47))+.5,Y(SHH));s.stroke();
+s.textAlign="left";s.textBaseline="bottom";for(t=50;t<=SHW;t+=50)s.fillText(t,X(t)+3,Y(-6.5));
+s.textAlign="right";s.textBaseline="middle";for(t=50;t<=SHH;t+=50)s.fillText(t,X(-54.5),Y(t));
+// machine bed outline
+s.save();s.strokeStyle=RU;s.lineWidth=1;s.setLineDash([6,5]);rr(s,X(0),Y(0),BW*sc,BH*sc,2);s.stroke();s.restore();
+// pen rack
 var rx=slotX()-17,ry0=slotY(0)-24,rh=3*RK.pitch+48;
-s.fillStyle="rgba(255,248,240,.08)";rr(s,X(rx),Y(ry0),32*sc,rh*sc,5*sc);s.fill();s.strokeStyle="rgba(255,248,240,.2)";s.lineWidth=1;s.stroke();
-for(i=0;i<4;i++){s.fillStyle="rgba(0,0,0,.35)";rr(s,X(slotX()-7),Y(slotY(i)-13),14*sc,26*sc,3*sc);s.fill();
-s.fillStyle=css("--mute");s.font="600 "+(6*sc)+"px -apple-system,Segoe UI,sans-serif";s.textAlign="center";s.fillText("T"+(i+1),X(slotX()),Y(slotY(i)-15.5))}
-s.save();s.shadowColor="rgba(0,0,0,.35)";s.shadowBlur=W*.03;s.shadowOffsetY=W*.01;s.fillStyle=css("--paper");rr(s,X(0),Y(0),SHW*sc,SHH*sc,2*sc);s.fill();s.restore();
-s.fillStyle=css("--dot");for(var gx=0;gx<=SHW;gx+=50)for(var gy=0;gy<=SHH;gy+=50){s.beginPath();s.arc(X(gx),Y(gy),Math.max(1,W*.0016),0,7);s.fill()}
+s.fillStyle=PN;rr(s,X(rx),Y(ry0),32*sc,rh*sc,3*sc);s.fill();s.strokeStyle=RU;s.lineWidth=1;s.stroke();
+for(i=0;i<4;i++){s.fillStyle=RU;rr(s,X(slotX()-7),Y(slotY(i)-13),14*sc,26*sc,2*sc);s.fill();
+s.fillStyle=PC;s.font="500 "+Math.max(9,4.6*sc)+"px 'Instrument Sans',system-ui,sans-serif";s.textAlign="center";s.textBaseline="alphabetic";s.fillText("T"+(i+1),X(slotX()),Y(slotY(i)-15.5))}
+// the sheet: the only shadow on the page
+s.save();s.shadowColor="rgba(29,33,37,.22)";s.shadowBlur=W*.02;s.shadowOffsetY=W*.004;s.fillStyle=css("--paper");s.fillRect(X(0),Y(0),SHW*sc,SHH*sc);s.restore();
 layers();dirty=true}
 function st(d){var z=idx(d),m=M[z],dn=d>=m.s+m.l,t=dn?1:(d-m.s)/m.l,o={m:m,tool:m.tl,tr:null,down:m.k==="draw"&&!dn,x:m.x0+(m.x1-m.x0)*t,y:m.y0+(m.y1-m.y0)*t};
 if(m.k==="park"){o.tool=-1;if(!dn)o.tr={f:t,p:m.p}}else if(m.k==="pick"){if(dn)o.tool=m.p;else{o.tool=-1;o.tr={f:1-t,p:m.p}}}
 return o}
-function pen(c,x,y,col){c.fillStyle=col;rr(c,X(x-4),Y(y-10),8*sc,20*sc,3*sc);c.fill();c.fillStyle="rgba(0,0,0,.45)";rr(c,X(x-4),Y(y+4),8*sc,6*sc,2*sc);c.fill()}
+function pen(c,x,y,col){c.fillStyle=col;rr(c,X(x-4),Y(y-10),8*sc,20*sc,2*sc);c.fill();c.fillStyle="rgba(29,33,37,.55)";rr(c,X(x-4),Y(y+4),8*sc,6*sc,1.5*sc);c.fill()}
 var NAMES={draw:"Drawing with ",travel:"Moving, pen up",park:"Putting the tool back",pick:"Picking up a tool",end:"Done"};
 function render(S){
 ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
@@ -541,7 +558,7 @@ ctx.strokeStyle=RAIL;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X(VX),hy);ctx.li
 var col=S.tool>=0?PENS[S.tool].c:null;
 if(col){var g=ctx.createRadialGradient(hx,hy,0,hx,hy,W*.07);g.addColorStop(0,col+"88");g.addColorStop(1,col+"00");ctx.fillStyle=g;ctx.beginPath();ctx.arc(hx,hy,W*.07,0,7);ctx.fill()}
 ctx.beginPath();ctx.arc(hx,hy,W*.024,0,7);
-if(S.down){ctx.fillStyle="#2a211c";ctx.fill()}else{ctx.fillStyle="rgba(42,33,28,.35)";ctx.fill();ctx.strokeStyle="#2a211c";ctx.lineWidth=1.5;ctx.stroke()}
+if(S.down){ctx.fillStyle="#1D2125";ctx.fill()}else{ctx.fillStyle="rgba(29,33,37,.25)";ctx.fill();ctx.strokeStyle="#1D2125";ctx.lineWidth=1.5;ctx.stroke()}
 if(col){ctx.fillStyle=col;ctx.beginPath();ctx.arc(hx,hy,W*.011,0,7);ctx.fill();ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=1;ctx.stroke()}
 if(S.tr)pen(ctx,dockX()+(slotX()-dockX())*S.tr.f,slotY(S.tr.p),PENS[S.tr.p].c);
 var m=S.m,pl=Math.min(m.l,Math.max(0,dist-m.s));

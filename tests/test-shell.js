@@ -51,6 +51,27 @@ function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min
   }
   small = [...new Set(small)];
   check('targets: buttons ≥ 44×44 at 375', small.length === 0, small.slice(0, 8).join(', '));
+  // rulers + mat (Task 3)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => { __t.setTheme('light'); __t.go('preview'); __t.pause() }); await page.waitForTimeout(600);
+  const px = (theme) => page.evaluate(async (theme) => {
+    __t.setTheme(theme); await new Promise(r => setTimeout(r, 400));
+    const b = __t.board(), cv = document.getElementById('cv'), g = cv.getContext('2d'), d = b.dpr;
+    const X = x => (x - b.VX) * b.sc * d, Y = y => (y - b.VY) * b.sc * d;
+    const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const pen = hex(getComputedStyle(document.documentElement).getPropertyValue('--pencil').trim());
+    const x0 = Math.round(X(0)), x1 = Math.round(X(200)), y0 = Math.round(Y(-14)), y1 = Math.round(Y(-2));
+    const im = g.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data; let ticks = 0;
+    for (let i = 0; i < im.length; i += 4) if (Math.abs(im[i] - pen[0]) + Math.abs(im[i + 1] - pen[1]) + Math.abs(im[i + 2] - pen[2]) < 60 && im[i + 3] > 200) ticks++;
+    const m = g.getImageData(Math.round(X(-57)), Math.round(Y(-13)), 1, 1).data;
+    return { ticks, mat: [m[0], m[1], m[2], m[3]] };
+  }, theme);
+  const lt = await px('light'), dk = await px('dark');
+  check('rulers: ticks above the sheet (light)', lt.ticks >= 10, lt.ticks + ' tick pixels');
+  check('rulers: ticks above the sheet (dark)', dk.ticks >= 10, dk.ticks + ' tick pixels');
+  check('mat: painted in --bg (light #EDF0F2)', lt.mat.join() === '237,240,242,255', lt.mat.join());
+  check('mat: follows theme switch (dark #14171A)', dk.mat.join() === '20,23,26,255', dk.mat.join());
+  await page.evaluate(() => __t.setTheme('light'));
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close(); finish();
 })();
