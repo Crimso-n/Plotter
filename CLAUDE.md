@@ -1,0 +1,91 @@
+# CLAUDE.md: handoff for the A3 pen plotter
+
+Read this first. It replaces rereading old chats. README.md has wiring, flashing and first-run checks.
+
+## What this is
+A home-built A3 (420×297) pen plotter, plus the app that drives it.
+- **Mechanics** (printed by the owner):
+  - X on a Tuli 30×30 U8 extrusion (8 mm flat-lip slot) with POM wheels.
+  - Y on 500 mm, 12 mm rods.
+  - GT2 belts with 20T pulleys.
+  - MG90S servo for pen lift.
+  - NC microswitch endstops.
+  - The third NEMA17 and the second servo are spares. The LED strips are not part of the robot.
+- **Pen rack, L-slot type:**
+  - Pick: the clamp jams onto a pen sleeve, slides along the L, then pulls out.
+  - Park: the same moves in reverse. The wall strips the pen off the clamp.
+
+## Layout
+| Path | What |
+|---|---|
+| `app/Drawing-Robot.html` | The owner's Drawing Robot app, redesigned. Single offline HTML file, vanilla JS in one IIFE. Makes the Marlin G-code and sends it over ESP3D. |
+| `tests/` | Node + Playwright tests. `harness.js` injects a `window.__t` hook. `mock-esp3d.js` fakes the ESP3D HTTP API. |
+| `firmware/marlin/` | `make_config.py` patches the official *Ender-3 / BTT SKR Mini E3 3.0* example. Built `firmware.bin` is included. |
+| `firmware/esp3d/` | ESP3D 3.0 build for the XIAO ESP32-S3: merged bin flashed at 0x0, custom partitions, notes in `BUILD.md`. |
+| `test/calibrate.gcode` | 100 mm square for checking steps/mm. |
+| `docs/` | Redesign spec and implementation plan (superpowers workflow). |
+
+## Firmware facts (keep the app in sync with these)
+**Marlin 2.1.2.5:**
+- Build env `STM32G0B1RE_btt`. XY only, `EXTRUDERS 0`.
+- 80 steps/mm (20T, 2 mm pitch, 200 steps, 1/16 microstepping).
+- Bed X −35…425, Y −5…300.
+- `NUM_SERVOS 1` on PA1; pen moves with `M280 P0 S<angle>`.
+- `SERIAL_PORT 2` = TFT header to the ESP32. `SERIAL_PORT_2 -1` = USB. Both 115200.
+- TMC2209 800 mA, StealthChop.
+
+**ESP3D 3.0:**
+- `DEFAULT_FW MARLIN`, CORS enabled (`ESP_ACCESS_CONTROL_ALLOW_ORIGIN`).
+- Partitions: app0 and app1 at 2 MB each, SPIFFS 3968K.
+- AP `ESP3D` / `12345678` at 192.168.0.1.
+- UART on GPIO43 (D6, TX) and GPIO44 (D7, RX).
+
+**Rack geometry:** slots at X −23, clamp parks at X −12, slot Y = 148.5 + (n − 2.5) × spacing.
+
+## App internals worth knowing
+**Steps and navigation:**
+- Four steps: `image → style → preview → plot`. `go(n)` also accepts the old names `import/design/slice/tools/export/settings`.
+- Settings live in one drawer: `openSet(tab)` / `closeSet()`.
+
+**Settings data:**
+- `MK` holds pen/rack/plotter settings: up, dn, wait, side, swap, trav, out, host. Saved in localStorage key `pm`.
+- `MC` holds machine settings: teeth, pitch, spr=200, micro, rate, feed, acc.
+- `stepsPerMm()` must show 80 to match the firmware.
+
+**G-code output:**
+- `marlin(G)` turns the app's `G0` (pen up) / `G1` (pen down) plus `M6 Tn` into Marlin code. It does modal feedrates, emits `M280` only when the pen state changes, and expands every pen swap into L-slot moves.
+- `outG()` picks Marlin output when *Export for Marlin* is on.
+
+**Sending:** `sendToPlotter(host, name, text, onState)` runs these checks in order:
+1. Size ≤ 3.5 MB.
+2. `[ESP701]` must not say processing/pause.
+3. Free space from `GET /files` (an existing `drawing.gcode` counts as free).
+4. Multipart `POST /files?path=/` with an 8 s stall watchdog.
+5. `[ESP700]/drawing.gcode` must answer exactly `ok`.
+
+Every failure has its own user-facing message, and the tests assert those messages word for word.
+
+**Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
+
+## Working rules
+- Run the tests after any app change. All must pass. Current total is 63: export 6, shell 27, settings 9, send 21.
+  ```bash
+  node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js
+  ```
+- Bug fixes use TDD: write a failing test, then make it pass.
+- Repo is `Crimso-n/Plotter` (public); work goes to `main`. Build sources (Marlin, ESP3D clones) live outside the repo; `.build/` is gitignored.
+- The owner likes short, plain answers.
+
+## Known leftovers (not done yet)
+**Tests:**
+- No test for missing-F.
+- No tests for a stalled server or for playback after a resize.
+
+**Dead code:** `dk`, `cview`, `homes`, `stab`, `mUI`, `pillUpdate`, the `.mach`/`.paperpill` CSS, `withcode`, and duplicate observers.
+
+**UI and polish:**
+- The 860 px tap-to-close breakpoint.
+- The aria-pressed MutationObserver wakes every frame.
+- theme-color, manifest and favicon are missing.
+
+**Hardware:** nothing tested on the real machine yet. Pen angles, steps/mm, motor directions and rack alignment all still need checking; follow README "First power-on checks".
