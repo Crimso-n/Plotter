@@ -137,6 +137,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:44px;margin:0}
 .mach>div{flex:1;min-width:0}.mach b{display:block;font-size:14px;font-weight:600}.mach span{font-size:12px;color:var(--pencil)}
 .num{min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:14px}
 .xb{display:flex;gap:8px}.xb>button{flex:1}
+.state{margin:0;min-height:22px;font-size:14px;color:var(--ink)}
 
 /* G-code list */
 .sheet{display:none;flex-direction:column;min-height:0;background:var(--panel)}
@@ -314,8 +315,10 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <div class="pbody">
 <div><h2 id="h-plot">Send it to the plotter</h2><p class="help">Load paper and pens, then start the job.</p></div>
 <div class="xgrid" id="xgrid"></div>
+<p class="state" id="sendState" role="status" aria-live="polite"></p>
+<div class="xb"><button class="secondary" id="send"><span>Save .gcode</span></button><button class="secondary" id="copy"><span>Copy G-code</span></button></div>
 </div>
-<div class="pfoot xb"><button class="secondary" id="copy"><span>Copy G-code</span></button><button class="primary" id="send"><span>Save .gcode</span></button></div>
+<div class="pfoot"><button class="primary" id="plotSend"><span>Send to plotter</span></button></div>
 </section>
 </aside>
 <aside class="side" id="side" aria-label="G-code">
@@ -673,6 +676,25 @@ pr(12,"Reading image");
 setTimeout(function(){var J=gen();pr(60,"Planning pen paths");
 setTimeout(function(){program(J);pr(100,"Done");
 setTimeout(function(){busy=false;bt.disabled=false;pr(0,"Slice");dist=0;TS=Math.max(1,STAT.draw/RATE.draw/30);curLine=-1;spc.style.height=G.length*LH+"px";setFollow(!!ST.follow);gp.scrollTop=0;playing=!!ST.auto;icon();pens();xgrid();lastRep=-1;go("preview");bigWarn()},300)},60)},60)}
+// ---- send to the plotter (ESP3D on the XIAO): upload to its storage, then stream it to Marlin
+function plotHost(h){return String(h||"").trim().replace(/^https?:\/\//,"").replace(/\/+$/,"")||"esp3d.local"}
+function sendToPlotter(host,name,text,onState){host=plotHost(host);var size=new Blob([text]).size,far="Can't reach the plotter at "+host+". Check it's on the same Wi-Fi.";
+if(size>3.5e6){onState("This job is too big for the plotter's storage ("+(size/1e6).toFixed(1)+" MB of 3.5 MB). Lower the detail.");return Promise.resolve(false)}
+return new Promise(function(done){var fin=false,wd,base="http://"+host,x=new XMLHttpRequest(),fd=new FormData();
+function end(ok,msg){if(fin)return;fin=true;clearTimeout(wd);onState(msg);done(ok)}
+function kick(){clearTimeout(wd);wd=setTimeout(function(){x.abort();end(false,far)},8000)}
+fd.append("/"+name+"S",String(size));fd.append("myfile[]",new Blob([text],{type:"text/plain"}),"/"+name);
+x.open("POST",base+"/files?path=%2F");
+x.upload.onprogress=function(e){kick();if(e.lengthComputable&&!fin)onState("Uploading "+Math.round(e.loaded/e.total*100)+" %")};
+x.onerror=function(){end(false,far)};
+x.onload=function(){clearTimeout(wd);if(x.status<200||x.status>=300){var why;try{why=JSON.parse(x.responseText).status}catch(e){why=x.responseText||"HTTP "+x.status}end(false,"The plotter refused the upload: "+why+".");return}
+onState("Starting…");var c=new XMLHttpRequest();c.open("GET",base+"/command?cmd="+encodeURIComponent("[ESP700]/"+name));c.timeout=8000;
+c.onerror=c.ontimeout=function(){end(false,far)};
+c.onload=function(){if(c.status>=200&&c.status<300&&!/error/i.test(c.responseText))end(true,"Started on the plotter");else end(false,"The plotter couldn't start the job: "+(c.responseText||"HTTP "+c.status)+".")};c.send()};
+onState("Uploading 0 %");kick();x.send(fd)})}
+$("#plotSend").onclick=function(){var b=this,st=$("#sendState");function S(t){st.textContent=t}
+if(!G.length){S("Slice something first");return}
+b.disabled=true;sendToPlotter(MK.host,"drawing.gcode",marlin(G).join("\n"),S).then(function(){b.disabled=false})};
 $("#doSlice").onclick=function(){if(useShapes)$("#drawBtn").onclick();else runSlice()};
 $("#copy").onclick=function(){try{navigator.clipboard.writeText(outG().join("\n")).then(function(){toast("G-code copied")},function(){toast("Copy isn't available here")})}catch(e){toast("Copy isn't available here")}};
 $("#send").onclick=function(){if(!G.length){toast("Slice something first");return}var txt=outG().join("\n");
