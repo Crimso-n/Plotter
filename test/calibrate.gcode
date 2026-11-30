@@ -1,0 +1,30 @@
+; Pen plotter first-run test: 100 x 100 mm square + 50 mm cross, one pen in hand-loaded holder
+; Adjust S90 (up) / S30 (down) to the angles you found with M280.
+G21
+G90
+M280 P0 S90 ; pen up
+G4 P300
+G28 X Y
+G0 X50 Y50 F6000
+M280 P0 S30 ; pen down
+G4 P300
+G1 X150 Y50 F2400
+G1 X150 Y150
+G1 X50 Y150
+G1 X50 Y50
+M280 P0 S90
+G4 P300
+G0 X75 Y100 F6000
+M280 P0 S30
+G4 P300
+G1 X125 Y100 F2400
+M280 P0 S90
+G4 P300
+G0 X100 Y75 F6000
+M280 P0 S30
+G4 P300
+G1 X100 Y125 F2400
+M280 P0 S90
+G4 P300
+G0 X0 Y0 F6000
+M84

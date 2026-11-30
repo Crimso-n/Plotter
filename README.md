@@ -1,0 +1,96 @@
+# A3 Pen Plotter
+
+| Part | What runs on it |
+|---|---|
+| BTT SKR Mini E3 V3.0 | Marlin 2.1.2.5, XY only, pen-lift servo, `firmware/marlin/firmware.bin` |
+| Seeed XIAO ESP32-S3 | ESP3D 3.0 Wi-Fi bridge, `firmware/esp3d/esp3d-xiao-esp32s3-merged.bin` |
+| Your phone / PC | `app/Drawing-Robot.html` (your app + a Marlin export) |
+
+## Machine layout the firmware expects
+
+```
+   X endstop at X = -35          paper: X 0..420, Y 0..297 (A3 landscape)
+   |                             origin = top-left paper corner, Y grows "down"
+   v   rack           Y endstop at Y = -5 (top edge)
+  [=]  T1  Y  96 ─┐   +-------------------------------------------+
+  [=]  T2  Y 131  │   | X0,Y0                                     |
+  [=]  T3  Y 166  │   |                                           |
+  [=]  T4  Y 201 ─┘   |                         A3                |
+   slots at X -23,    |                                           |
+   clamp parks X -12  +-------------------------------------------+ X420,Y297
+```
+
+- **X (long, ≥ 460 mm travel)** runs on the Tuli 30×30 extrusion with the POM wheels. The wheels ride on the
+  8 mm slot edges: fine for pen loads, but set the eccentric nuts snug. You need roughly a 600 mm extrusion.
+- **Y (305 mm travel)** runs on the 500 mm 12 mm rods.
+- The third NEMA 17 and the second MG90S are spares.
+- Rack positions come from the app (Settings → Paper → Tool rack). Slot Y = 148.5 + (n − 2.5) × spacing.
+
+## Wiring (SKR Mini E3 V3.0)
+
+| Thing | SKR connector | Notes |
+|---|---|---|
+| PSU 12 V or 24 V | POWER in | Steppers run off this. |
+| X motor | XM | |
+| Y motor | YM | |
+| X endstop | X-STOP | Microswitch **COM → GND, NC → SIG** (V pin unused). Pressed = open = HIGH. A broken wire reads as "pressed", so homing stops safely instead of crashing. |
+| Y endstop | Y-STOP | same |
+| MG90S pen lift | SERVOS (PA1) | brown = GND, red = 5 V, orange = signal. |
+| XIAO ESP32-S3 | TFT header | SKR **5V → XIAO 5V**, GND → GND, SKR **TX → XIAO D7 (RX)**, SKR **RX → XIAO D6 (TX)**. Don't also power the XIAO from USB-C while it's on the 5 V pin unless you're flashing it. |
+| PC | SKR USB-C | |
+
+## Flashing
+
+**SKR:** copy `firmware/marlin/firmware.bin` to a FAT32 microSD as `firmware.bin`, put it in the SKR, power on.
+After about 20 s the file is renamed to `FIRMWARE.CUR`. Then send `M502` and `M500` once to load the new defaults into EEPROM.
+
+**XIAO ESP32-S3:** open https://espressif.github.io/esptool-js/ in Chrome. Hold BOOT while plugging in the USB-C cable,
+connect, and flash `esp3d-xiao-esp32s3-merged.bin` at address **0x0**. After a reboot it opens a Wi-Fi network
+called **ESP3D** (password `12345678`). Join it, and the page opens by itself, or go to http://192.168.0.1. On the first visit ESP3D asks you
+to upload its web UI (`index.html.gz` from the ESP3D-WEBUI 3.x releases; choose the *printer* version). Then set your home
+Wi-Fi under Settings. Set the serial baud to 115200 if it asks.
+
+## First power-on checks (send over USB with Pronterface, or the ESP3D terminal)
+
+1. `M119`: both endstops `open`. Press each switch by hand and they should read `TRIGGERED`.
+2. `G91` then `G1 X10 F600` and `G1 Y10 F600`: X should move **away from the rack**, Y **away from the Y endstop**.
+   If one goes the wrong way, flip `INVERT_X_DIR`/`INVERT_Y_DIR` in `make_config.py` and rebuild, or turn the motor plug around. Finish with `G90`.
+3. `G28 X Y`: homes. Then `M114` should report X-35 Y-5.
+4. Pen angles: try `M280 P0 S90`, `M280 P0 S30` and so on. Note the angle where the pen just clears the paper (up) and where it
+   presses lightly (down). Put both into the app: Settings → Machine → Pen up / Pen down angle.
+5. Plot `test/calibrate.gcode` with a pen held in the clamp. Measure the square. Side ≠ 100 mm → new steps/mm =
+   80 × 100 / measured, then `M92 X.. Y..` and `M500`.
+6. Paper offset: if the square isn't 50 mm from the paper corner, the endstop positions differ from the
+   rack sketch. Change `X_MIN_POS`/`Y_MIN_POS` in `make_config.py` and rebuild, or use `M206 X.. Y..` + `M500`.
+7. Tool rack: jog to each slot (`G0 X-23 Y96` …) and check that the clamp lines up before letting a job do pen swaps.
+
+## Drawing workflow
+
+1. Open `app/Drawing-Robot.html` and slice as usual.
+2. Settings → Machine → **Export for Marlin** (on by default). The saved `.gcode` then contains:
+   - `M280 P0 S<up/down>` + `G4` wait, only when the pen state changes (your `G0` = up, `G1` = down),
+   - feedrates (draw speed, travel speed),
+   - `G28 X Y` at the start, `M84` at the end,
+   - every `M6 Tn` expanded into L-slot moves:
+     - **pick:** clamp in at the slot (X −23) → slide along L by *Slide along L* mm → pull out to X −12
+     - **park:** go to the L opening → in to X −23 → slide back to the slot → pull out, so the wall strips the pen off the clamp.
+     The pen is lifted (servo *up*) for the whole swap, so build the rack at pen-up height.
+3. Send it:
+   - **USB:** Pronterface/Printrun (or any serial sender) at 115200 → load file → Print.
+   - **Wi-Fi:** ESP3D page → Files → upload → ▶ (ESP3D streams it to the SKR).
+   - **microSD:** copy to the SKR's card and start with `M23 drawing.gcode` + `M24`.
+
+Turn *Export for Marlin* off to get your app's original G-code back.
+
+## Rebuilding Marlin
+
+```bash
+git clone -b 2.1.2.5 https://github.com/MarlinFirmware/Marlin
+git clone -b release-2.1.2.5 https://github.com/MarlinFirmware/Configurations
+cp "Configurations/config/examples/Creality/Ender-3/BigTreeTech SKR Mini E3 3.0/"Configuration*.h Marlin/Marlin/
+python3 firmware/marlin/make_config.py Marlin/Marlin/Configuration.h Marlin/Marlin/Configuration_adv.h
+cd Marlin && pio run -e STM32G0B1RE_btt     # -> .pio/build/STM32G0B1RE_btt/firmware.bin
+```
+
+Key settings, all in `make_config.py`: 80 steps/mm, 150 mm/s max, 800 mA TMC2209 (StealthChop), bed X −35…425 / Y −5…300,
+NC endstops, 1 servo, serial over USB + TFT UART at 115200, no heaters/extruder/Z.
