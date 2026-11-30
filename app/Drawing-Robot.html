@@ -174,7 +174,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:44px;margin:0}
 .crow{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
 .dot{width:12px;height:12px;border-radius:50%;display:inline-block}
 .sw{display:flex;gap:6px}
-.lv{position:relative;border-radius:6px;background:var(--bg)}
+.lv{display:none}
 .sli{display:grid;grid-template-columns:96px 1fr auto;align-items:center;gap:12px;font-size:14px}
 
 /* settings drawer */
@@ -662,7 +662,7 @@ var rb=document.createElement("button");rb.className="secondary reset";rb.textCo
 function bigWarn(){if(G.length>500000)toast("Very large program: "+Math.round(G.length/1000)+"k G-code lines, about "+fm(est())+". Lower the detail if playback is slow");else if(est()>7200)toast("Long job: about "+fm(est())+" on the machine")}
 function paperLabel(){return PAP.sz+" "+(PAP.port?"portrait":"landscape")+" · "+SHW+" × "+SHH+" mm"}
 function pillUpdate(){paperUI()}
-function invalidate(){M=[];G=[];STAT={};tot=1;dist=0;lastRep=-1;curLine=-1;spc.style.height="0px";$("#xgrid").innerHTML="";$("#gcount").textContent="";playing=false;icon();layers();dirty=true;paint()}
+function invalidate(){var ss=$("#sendState");if(ss)ss.textContent="";M=[];G=[];STAT={};tot=1;dist=0;lastRep=-1;curLine=-1;spc.style.height="0px";$("#xgrid").innerHTML="";$("#gcount").textContent="";playing=false;icon();layers();dirty=true;paint()}
 function rkChange(){save();invalidate();if(isV("preview"))build();if(isV("settings"))setUI()}
 function setPaper(){setSheet();save();invalidate();rebuildMaps();thumbs();drawImport();dpaint();if(isV("preview"))build();srcUI();pillUpdate();if(isV("settings"))setUI();toast("Paper "+paperLabel())}
 function paperUI(){var B=$("#paperBox");if(!B)return;B.innerHTML='<p class="glabel">Paper</p>';
@@ -671,28 +671,39 @@ var Z=["A3","A4","A5","A6"];sgp(Z,Z.indexOf(PAP.sz),function(i){PAP.sz=Z[i];setP
 sgp(["Landscape","Portrait"],PAP.port?1:0,function(i){PAP.port=i===1;setPaper()},"Orientation");
 if(PAP.port)sgp(["Turn clockwise","Turn counter-clockwise"],PAP.turn==="cw"?0:1,function(i){PAP.turn=i?"ccw":"cw";setPaper()},"Turn onto the bed");
 var n=document.createElement("p");n.className="note";n.textContent=SHW+" × "+SHH+" mm, placed on the A3 bed";B.appendChild(n)}
-function runSlice(){if(busy)return;busy=true;playing=false;var bar=$("#bar"),bl=$("#bl"),bt=$("#doSlice");bt.disabled=true;
+function runSlice(stay){if(busy)return;$("#sendState").textContent="";busy=true;playing=false;var bar=$("#bar"),bl=$("#bl"),bt=$("#doSlice");bt.disabled=true;
 function pr(p,t){bar.style.width=p+"%";bl.textContent=t}
 pr(12,"Reading image");
 setTimeout(function(){var J=gen();pr(60,"Planning pen paths");
 setTimeout(function(){program(J);pr(100,"Done");
-setTimeout(function(){busy=false;bt.disabled=false;pr(0,"Slice");dist=0;TS=Math.max(1,STAT.draw/RATE.draw/30);curLine=-1;spc.style.height=G.length*LH+"px";setFollow(!!ST.follow);gp.scrollTop=0;playing=!!ST.auto;icon();pens();xgrid();lastRep=-1;go("preview");bigWarn()},300)},60)},60)}
+setTimeout(function(){busy=false;bt.disabled=false;pr(0,"Slice");dist=0;TS=Math.max(1,STAT.draw/RATE.draw/30);curLine=-1;spc.style.height=G.length*LH+"px";setFollow(!!ST.follow);gp.scrollTop=0;playing=!!ST.auto;icon();pens();xgrid();lastRep=-1;go(stay?step:"preview");if(!stay)bigWarn()},300)},60)},60)}
 // ---- send to the plotter (ESP3D on the XIAO): upload to its storage, then stream it to Marlin
 function plotHost(h){return String(h||"").trim().replace(/^https?:\/\//,"").replace(/\/+$/,"")||"esp3d.local"}
-function sendToPlotter(host,name,text,onState){host=plotHost(host);var size=new Blob([text]).size,far="Can't reach the plotter at "+host+". Check it's on the same Wi-Fi.";
-if(size>3.5e6){onState("This job is too big for the plotter's storage ("+(size/1e6).toFixed(1)+" MB of 3.5 MB). Lower the detail.");return Promise.resolve(false)}
-return new Promise(function(done){var fin=false,wd,base="http://"+host,x=new XMLHttpRequest(),fd=new FormData();
-function end(ok,msg){if(fin)return;fin=true;clearTimeout(wd);onState(msg);done(ok)}
-function kick(){clearTimeout(wd);wd=setTimeout(function(){x.abort();end(false,far)},8000)}
+function parseSize(t){var m=/([\d.]+)\s*(B|KB|MB|GB)/i.exec(String(t||""));return m?parseFloat(m[1])*{B:1,KB:1024,MB:1048576,GB:1073741824}[m[2].toUpperCase()]:0}
+function sendToPlotter(host,name,text,onState){host=plotHost(host);var size=new Blob([text]).size,base="http://"+host,far="Can't reach the plotter at "+host+". Check it's on the same Wi-Fi.";
+function mb(b){return(b/1e6).toFixed(1)}
+if(size>3.5e6){onState("This job is too big for the plotter's storage ("+mb(size)+" MB of 3.5 MB). Lower the detail.");return Promise.resolve(false)}
+function get(path){return new Promise(function(ok,no){var x=new XMLHttpRequest();x.open("GET",base+path);x.timeout=8000;x.onload=function(){if(x.status>=200&&x.status<300)ok(x.responseText);else no({msg:far})};x.onerror=x.ontimeout=function(){no({msg:far})};x.send()})}
+function cmd(c){return get("/command?cmd="+encodeURIComponent(c))}
+function upload(){return new Promise(function(ok,no){var fin=false,began=false,wd,x=new XMLHttpRequest(),fd=new FormData();
+function end(e){if(fin)return;fin=true;clearTimeout(wd);e?no(e):ok()}
+function kick(){clearTimeout(wd);wd=setTimeout(function(){x.abort();end({msg:far})},8000)}
 fd.append("/"+name+"S",String(size));fd.append("myfile[]",new Blob([text],{type:"text/plain"}),"/"+name);
 x.open("POST",base+"/files?path=%2F");
-x.upload.onprogress=function(e){kick();if(e.lengthComputable&&!fin)onState("Uploading "+Math.round(e.loaded/e.total*100)+" %")};
-x.onerror=function(){end(false,far)};
-x.onload=function(){clearTimeout(wd);if(x.status<200||x.status>=300){var why;try{why=JSON.parse(x.responseText).status}catch(e){why=x.responseText||"HTTP "+x.status}end(false,"The plotter refused the upload: "+why+".");return}
-onState("Starting…");var c=new XMLHttpRequest();c.open("GET",base+"/command?cmd="+encodeURIComponent("[ESP700]/"+name));c.timeout=8000;
-c.onerror=c.ontimeout=function(){end(false,far)};
-c.onload=function(){if(c.status>=200&&c.status<300&&!/error/i.test(c.responseText))end(true,"Started on the plotter");else end(false,"The plotter couldn't start the job: "+(c.responseText||"HTTP "+c.status)+".")};c.send()};
+x.upload.onprogress=function(e){kick();if(e.loaded>0)began=true;if(e.lengthComputable&&!fin)onState("Uploading "+Math.round(e.loaded/e.total*100)+" %")};
+x.onerror=function(){end({msg:began?"The plotter stopped the upload. Check its storage, then try again.":far})};
+x.onload=function(){var st;try{st=JSON.parse(x.responseText).status}catch(e){st=x.responseText||"HTTP "+x.status}
+if(x.status<200||x.status>=300)end({msg:"The plotter refused the upload: "+st+"."});else if(st!=="ok")end({msg:"The plotter couldn't save the job: "+st+"."});else end()};
 onState("Uploading 0 %");kick();x.send(fd)})}
+onState("Checking the plotter…");
+return cmd("[ESP701]").then(function(t){if(/^\s*(processing|pause)/i.test(t))throw{msg:"The plotter is still drawing. Send again when it has finished."};return get("/files?path=%2F")})
+.then(function(t){var j=null;try{j=JSON.parse(t)}catch(e){}
+if(j&&j.total){var old=0;(j.files||[]).forEach(function(f){if(f.name===name)old=parseSize(f.size)});var free=parseSize(j.total)-parseSize(j.used)+old;
+if(size>free-16384)throw{msg:"Not enough space on the plotter: the job is "+mb(size)+" MB and "+mb(Math.max(0,free))+" MB is free."}}
+return upload()})
+.then(function(){onState("Starting…");return cmd("[ESP700]/"+name)})
+.then(function(t){t=String(t).trim();if(t!=="ok")throw{msg:"The plotter couldn't start the job: "+t+"."};onState("Started on the plotter");return true})
+.catch(function(e){onState(e&&e.msg?e.msg:far);return false})}
 // selected state for assistive tech: mirror the visual "on" class as aria-pressed
 function syncPressed(){$$(".seg button,button.tg,#trav").forEach(function(b){var v=String(b.classList.contains("on"));if(b.getAttribute("aria-pressed")!==v)b.setAttribute("aria-pressed",v)})}
 new MutationObserver(function(ms){for(var i=0;i<ms.length;i++)if(ms[i].type==="childList"||ms[i].target.tagName==="BUTTON"){syncPressed();return}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
@@ -953,7 +964,7 @@ var ox=mn*.14,oy=h-mn*.14,L=mn*.11,cols=["#e8604c","#4caf7d","#4a90e2"],nm=["X",
 g.save();g.clip();g.font="700 "+Math.max(10,mn*.045)+"px -apple-system,Segoe UI,sans-serif";g.textAlign="center";g.textBaseline="middle";
 for(k=0;k<3;k++){var hot=sty3==="layers"&&AX3===k,dx=V.m[k]*L,dy=-V.m[3+k]*L;g.strokeStyle=cols[k];g.fillStyle=cols[k];g.lineWidth=hot?3.4:1.8;g.globalAlpha=hot||sty3!=="layers"?1:.55;g.beginPath();g.moveTo(ox,oy);g.lineTo(ox+dx,oy+dy);g.stroke();
 if(hot){g.beginPath();g.arc(ox+dx,oy+dy,3.4,0,7);g.fill()}g.fillText(nm[k],ox+dx*1.35,oy+dy*1.35);g.globalAlpha=1}g.restore()}
-function lvDraw(lines){var c=dk?cvI:lvc,bx=dk?$("#inI"):lvBox;if(!c||!bx||!document.body.contains(c))return;var f=fitBox(bx);if(f[0]<20||f[1]<20)return;lvPaint(c,MESH[m3],f[0],f[1],lines,dk?120:undefined)}
+function lvDraw(lines){var bx=$("#inI"),f=fitBox(bx);if(f[0]<20||f[1]<20)return;lvPaint(cvI,MESH[m3],f[0],f[1],lines,120)}
 function lvq(){if(!lvc||!document.body.contains(lvc))return;if(!lvRaf)lvRaf=requestAnimationFrame(function(){lvRaf=0;lvDraw(null)});clearTimeout(lvT);lvT=setTimeout(lvRefine,280)}
 function lvRefine(){if(!isV("slice")||src!=="3d"||!lvc||!document.body.contains(lvc))return;var m=MESH[m3];lvDraw(lines3d(m,Math.round(GL/4),Math.min(L3,18),SP3*1.3,AMP3))}
 function sync3(){var m=MESH[m3];rs3.forEach(function(d,i){d.children[1].value=m.r[i];d.children[2].textContent=fv(m.r[i])+"°"})}
@@ -1008,10 +1019,10 @@ if(!T||T.length<9){toast("That file isn't an STL or OBJ model");return}add3(T)}c
 if(src==="map"){fr.onload=function(){try{var k=detectRoute(fr.result);if(k==="fit"){toast("FIT files aren't supported. Export GPX or TCX");return}if(!k){toast("That file doesn't contain a route");return}
 var p=parseRoute(fr.result,k);if(p.length<2){toast("No route found in that file");return}cmap.pts=p;buildCustom()}catch(e){bad()}};fr.readAsText(f);return}
 toast("Pick the 3D or Map source to open this file")}
-attachDrag(cvI,function(){drawImport();rf3();if(dk){sync3();lvq()}},function(){return src==="3d"?MESH[m3]:null});
+attachDrag(cvI,function(){drawImport();rf3();sync3();lvq()},function(){return src==="3d"?MESH[m3]:null});
 $("#openF").onclick=function(){var f=$("#fileIn");f.accept=src==="img"?"image/*":"";f.value="";f.click()};
 $("#fileIn").onchange=function(){if(this.files[0])handleFile(this.files[0])};
-pens();plist();thumbs();modeUI();mUI();spdUI();pillUpdate();icon();$("#sub").textContent="Slicing";layout();runSlice();requestAnimationFrame(frame);
+pens();plist();thumbs();modeUI();mUI();spdUI();pillUpdate();icon();$("#sub").textContent="Slicing";layout();runSlice(true);requestAnimationFrame(frame);
 })();
 </script>
 </body>

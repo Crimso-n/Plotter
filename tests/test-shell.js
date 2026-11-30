@@ -3,6 +3,9 @@ function lum(hex){const c=hex.replace('#','').match(/../g).map(h=>parseInt(h,16)
 function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
 (async () => {
   const { browser, page, errors } = await openApp({ width: 1440, height: 900 });
+  // startsOnImage: the app slices on launch but opens on step 1
+  const boot = await page.evaluate(() => ({ step: document.getElementById('app').dataset.step, lines: __t.G().length }));
+  check('startsOnImage: opens on Image with a sliced job ready', boot.step === 'image' && boot.lines > 0, JSON.stringify(boot));
   // stepBar
   const steps = await page.$$eval('.steps button', bs => bs.map(b => ({ t: b.textContent.replace(/\d/g, '').trim(), cur: b.getAttribute('aria-current') })));
   check('stepBar: 4 labelled steps', JSON.stringify(steps.map(s => s.t)) === JSON.stringify(['Image', 'Style', 'Preview', 'Plot']), JSON.stringify(steps));
@@ -64,6 +67,17 @@ function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min
     for (const st of ['image', 'style', 'preview', 'plot']) { await page.evaluate(x => __t.go(x), st); await page.waitForTimeout(250); const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); const vis = await page.$eval('.pane[data-p=' + st + '] .pfoot button', b => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.height > 0 }); if (o > 0 || !vis) bad.push(st + (o > 0 ? ':hscroll' : ':cta-hidden')) }
     check('landscape ' + w + 'x' + h + ': no h-scroll, primary button visible', bad.length === 0, bad.join(','));
   }
+  // threeD: the 3D source's live preview reacts to its sliders on the Style step
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => __t.go('image')); await page.click('#src button[data-v="3d"]'); await page.waitForTimeout(800);
+  await page.evaluate(() => __t.go('style')); await page.waitForTimeout(900);
+  const hash = () => page.evaluate(() => { const c = document.getElementById('cvI'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) >>> 0; return h + ':' + c.width });
+  const h0 = await hash();
+  await page.evaluate(() => { const r = document.querySelector('#g-3d input[type=range]'); r.value = String(+r.value + 40); r.dispatchEvent(new Event('input', { bubbles: true })) });
+  await page.waitForTimeout(900);
+  const h1 = await hash();
+  check('threeD: Style-step preview redraws when a slider moves', h0 !== h1, h0 + ' -> ' + h1);
+  await page.evaluate(() => __t.go('image')); await page.click('#src button[data-v="img"]'); await page.waitForTimeout(500);
   // rulers + mat (Task 3)
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => { __t.setTheme('light'); __t.go('preview'); __t.pause() }); await page.waitForTimeout(600);
