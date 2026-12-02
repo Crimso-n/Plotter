@@ -63,6 +63,11 @@ const reload = async page => { await page.reload(); await page.waitForTimeout(30
   const unl = await page.evaluate(() => { document.querySelector('#gear').click(); return [...document.querySelectorAll('#setl .lpen input,#setl .lpen select,#setl .lpen button')].filter(e => !e.getAttribute('aria-label') && !e.textContent.trim()).length });
   check('uiLabels: every pen control is labelled', unl === 0, unl + ' unlabelled');
   await page.keyboard.press('Escape');
+  // Final review: pen names are shown as text, never as markup
+  await page.click('#gear'); await page.waitForTimeout(300);
+  await page.fill('#setl .lpen >> nth=0 >> input[aria-label="Pen name"]', '<img src=x onerror="window.__x=1">Cyan'); await page.press('#setl .lpen >> nth=0 >> input[aria-label="Pen name"]', 'Tab'); await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  check('penNameText: a pen name with markup is shown as text', await page.evaluate(() => !window.__x && !document.querySelector('#pens img')), '');
   await page.evaluate(() => localStorage.clear()); await reload(page);
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close(); finish();

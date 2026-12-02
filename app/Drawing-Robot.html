@@ -118,7 +118,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:44px;margin:0}
 .lpen .lr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .lpen input[type=color]{width:44px;height:44px;border:1px solid var(--rule);border-radius:6px;padding:3px;background:var(--panel);cursor:pointer}
 .lpen .field{flex:1;min-width:0;width:auto}.lpen select.field{flex:0 0 auto;width:auto}
-.lpen .lbl{font-size:12px;color:var(--pencil)}.lpen .stp .num{min-width:64px}
+.lpen .lbl{font-size:13px;color:var(--pencil);flex:1}.lpen .lr select.field{flex:1}.lpen .stp .num{min-width:64px}
 .addpen{margin-top:12px}.prow span{font-size:12px;color:var(--pencil)}
 .tg{width:52px;height:44px;border:0;background:none;position:relative;padding:0}
 .tg::before{content:"";position:absolute;left:4px;right:4px;top:11px;height:22px;border-radius:11px;background:var(--rule);transition:background .15s}
@@ -355,6 +355,7 @@ function defLib(){return[["c","Cyan","#12a8c9"],["m","Magenta","#d6338a"],["y","
 var LIB=defLib(),RACK=["c","m","y","k"],ON=[1,1,1,1],PENS=[];
 function okPen(p){return p&&typeof p.id==="string"&&typeof p.n==="string"&&PTYPES[p.t]&&/^#[0-9a-f]{6}$/i.test(p.c)&&p.w>0&&p.s>0&&p.s<=1}
 try{var pz=JSON.parse(localStorage.getItem("pens")||"null");if(pz&&Array.isArray(pz.lib)&&pz.lib.length&&pz.lib.every(okPen)&&Array.isArray(pz.rack)&&pz.rack.length===4){LIB=pz.lib;RACK=pz.rack;if(Array.isArray(pz.on)&&pz.on.length===4&&pz.on.some(Boolean))ON=pz.on}}catch(e){}
+function escH(t){return String(t).replace(/[&<>"']/g,function(c){return"&#"+c.charCodeAt(0)+";"})}
 function penById(id){for(var i=0;i<LIB.length;i++)if(LIB[i].id===id)return LIB[i];return LIB[0]}
 function penSync(){PENS.length=0;RACK.forEach(function(id,i){var p=penById(id),q=SLOT[i];RACK[i]=p.id;PENS.push({id:p.id,c:p.c,n:p.n,t:p.t,w:p.w,s:p.s,a:q.a,ox:q.ox,oy:q.oy,on:ON[i]})});MIXC={}}
 function penSave(){try{localStorage.setItem("pens",JSON.stringify({lib:LIB,rack:RACK,on:ON}))}catch(e){}}
@@ -705,7 +706,7 @@ function plist(){var p=$("#plist");p.innerHTML="";PENS.forEach(function(q,i){var
 var se=r.querySelector("select");LIB.forEach(function(lp){var o=document.createElement("option");o.value=lp.id;o.textContent=lp.n;if(lp.id===q.id)o.selected=true;se.appendChild(o)});
 se.onchange=function(){RACK[i]=se.value;penSync();penSave();plist();pens();modeUI();toast("Rack updated. Slice again")};
 var t=document.createElement("button");t.className="tg"+(q.on?" on":"");t.setAttribute("aria-label","Use "+q.n);t.onclick=function(){if(q.on&&PENS.filter(function(z){return z.on}).length<2){toast("Keep at least one pen on");return}q.on=q.on?0:1;ON[i]=q.on;penSave();plist();pens();toast("Tool directory updated. Slice again")};r.appendChild(t);p.appendChild(r)})}
-function pens(){var p=$("#pens");p.innerHTML="";PENS.forEach(function(q,i){p.innerHTML+='<div class="pen'+(q.on?"":" off")+'" id="p'+i+'"><i style="background:'+q.c+'"></i>'+q.n+'</div>'})}
+function pens(){var p=$("#pens");p.innerHTML="";PENS.forEach(function(q,i){p.innerHTML+='<div class="pen'+(q.on?"":" off")+'" id="p'+i+'"><i style="background:'+q.c+'"></i>'+escH(q.n)+'</div>'})}
 function modeUI(){$$(".mc").forEach(function(b){b.classList.toggle("on",b.dataset.m===mode)});var k=kk(),r=$("#detail");r.min=DET[k][0];r.max=DET[k][1];r.value=det[k];
 $("#tOut").style.display=$("#tEdge").style.display=(mode==="contour"&&col)?"":"none";$$("#tEdge button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===EDG)});$("#tPen").style.display=col&&mode!=="line"?"none":"";$("#tCol").style.display=mode==="line"?"none":"";if(!PENS[sp].on)sp=bpen();var pk=$("#pk");pk.innerHTML="";PENS.forEach(function(q,i){if(!q.on)return;var bt=document.createElement("button");bt.style.background=q.c;bt.setAttribute("aria-label",q.n);bt.className=i===sp?"on":"";bt.onclick=function(){sp=i;modeUI()};pk.appendChild(bt)});$$("#tCol button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===col)});$$("#tOut button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===oc)});$$("#tFit button").forEach(function(b){b.classList.toggle("on",(+b.dataset.v===1)===FIT)});$("#tInk").style.display=col?"":"none";detv()}
 function detv(){var k=kk(),g=grid(det[k]);$("#detv").textContent=mode==="contour"||mode==="line"?g.nx+" × "+g.ny+" px grid":g.nx+" × "+g.ny+" cells"}
@@ -734,15 +735,15 @@ function spdUI(){[].forEach.call($("#spd").children,function(x){x.classList.togg
 function mch(){save();if(STAT.sk!=null)xgrid();else mUI();setUI()}
 function penChanged(){penSync();penSave();plist();pens();modeUI()}
 function penCard(p,sp2){var d=document.createElement("div");d.className="lpen";
-d.innerHTML='<div class="lr"><input type="color" aria-label="Pen colour"><input type="text" class="field" aria-label="Pen name"><button class="icon-btn sm dg" aria-label="Delete pen"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button></div><div class="lr"><select class="field" aria-label="Pen type"></select></div><div class="lr"><span class="lbl">Width</span></div><div class="lr"><span class="lbl">Strength</span></div>';
+d.innerHTML='<div class="lr"><input type="color" aria-label="Pen colour"><input type="text" class="field" aria-label="Pen name"><button class="icon-btn sm dg" aria-label="Delete pen"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button></div><div class="lr"><select class="field" aria-label="Pen type"></select></div><div class="lr"><span class="lbl">Strength</span></div>';
 var ci=d.querySelector("input[type=color]"),ni=d.querySelector("input[type=text]"),ts=d.querySelector("select"),rows=d.querySelectorAll(".lr");
 ci.value=p.c;ci.oninput=ci.onchange=function(){p.c=ci.value;penChanged()};
 ni.value=p.n;ni.spellcheck=false;ni.onchange=function(){p.n=ni.value.trim()||p.n;ni.value=p.n;penChanged()};
 for(var t in PTYPES){var o=document.createElement("option");o.value=t;o.textContent=PTYPES[t].n;if(t===p.t)o.selected=true;ts.appendChild(o)}
 ts.onchange=function(){p.t=ts.value;p.w=PTYPES[p.t].w;p.s=PTYPES[p.t].s;penChanged();setUI()};
 function r2(v){return Math.round(v*100)/100}
-rows[2].appendChild(sp2(p.w," mm",.1,3,.05,function(v){p.w=r2(v);penChanged();setUI()}));
-rows[3].appendChild(sp2(p.s,"",.05,1,.05,function(v){p.s=r2(v);penChanged();setUI()}));
+rows[1].appendChild(sp2(p.w," mm",.1,3,.05,function(v){p.w=r2(v);penChanged();setUI()}));
+rows[2].appendChild(sp2(Math.round(p.s*100),"%",5,100,5,function(v){p.s=v/100;penChanged();setUI()}));
 d.querySelector(".dg").onclick=function(){if(RACK.indexOf(p.id)>=0){toast("Unload it from the rack first");return}if(LIB.length<2){toast("Keep at least one pen");return}LIB.splice(LIB.indexOf(p),1);penSave();setUI();toast("Pen deleted")};
 return d}
 function setUI(){var L=$("#setl");if(!L)return;L.innerHTML="";

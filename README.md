@@ -70,13 +70,21 @@ Open `app/Drawing-Robot.html` in a browser on your PC or phone. It works offline
 its typeface. Four steps run along the top:
 
 1. **Image**: choose a picture, draw shapes, or load a 3D model or a route, then pick the paper size and orientation.
-2. **Style**: choose Contour, Pixel or Circles, set contrast/ink/detail, switch pens in the rack on or off, then **Slice**.
+2. **Style**: choose a style, set contrast/ink/detail, pick which pen sits in each rack slot (T1–T4) and switch slots on or off, then **Slice**.
+   - **Contour**: colour areas with smooth outlines. *Edge lines* (on by default) also draws faint edges, such as metal shafts, as single clean lines.
+   - **Line art**: for sketches and technical drawings. Every dark line is drawn once, along its centre.
+   - **Pixel** and **Circles**: hatched cells and spirals.
+   Colours are mixed from the pens actually loaded, so dark areas use your darkest pen and a red or brown pen mixes correctly.
+   Hatch spacing follows each pen's width.
 3. **Preview**: watch the exact pen path on the sheet. The mm rulers and the rack are drawn to scale.
 4. **Plot**: **Send to plotter** uploads the job to the ESP3D (up to 3.5 MB) and starts it. Status messages say
    what's happening: uploading %, started, or what went wrong. **Save .gcode** and **Copy G-code** are there too.
 
 Everything else lives under ⚙ Settings:
 - **Appearance:** light/dark theme and preview options.
+- **Pens:** your pen library. Each pen has a name, any colour, and a type: Fineliner, Ballpoint, Marker, Pencil,
+  Coloured pencil or Crayon. The type sets width, strength (how dark one pass gets) and the texture in the preview.
+  Width and strength can be fine-tuned per pen. A pen loaded in the rack can't be deleted.
 - **Machine:** pulley teeth, microsteps (the steps/mm readout matches the firmware: 80 at 1/16), speeds and acceleration.
 - **Pen lift:** servo angles and wait time.
 - **Pen rack:** distance, slot spacing, L-slot slide and swap speed.
@@ -94,7 +102,7 @@ What the Marlin G-code contains (always used by *Send to plotter*, and by Save/C
 Other ways to run a saved file: USB through Pronterface/Printrun at 115200, or the SKR's microSD with `M23 drawing.gcode` + `M24`.
 
 ### App tests
-`node tests/test-export.js`, `node tests/test-shell.js`, `node tests/test-settings.js`, `node tests/test-send.js`.
+`node tests/test-export.js`, `node tests/test-shell.js`, `node tests/test-settings.js`, `node tests/test-send.js`, `node tests/test-pens.js`, `node tests/test-trace.js`.
 They need Node and Playwright with Chromium. `tests/mock-esp3d.js` stands in for the plotter.
 
 ## Rebuilding Marlin

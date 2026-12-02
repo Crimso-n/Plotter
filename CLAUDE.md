@@ -47,6 +47,17 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 - Four steps: `image → style → preview → plot`. `go(n)` also accepts the old names `import/design/slice/tools/export/settings`.
 - Settings live in one drawer: `openSet(tab)` / `closeSet()`.
 
+**Pens:**
+- `LIB` is the pen library: `{id,n,t,c,w,s}`, where `t` is a key of `PTYPES` (fine, ball, marker, pencil, cpencil, crayon).
+- `RACK` holds 4 pen ids and `ON` the slot switches. All of it is stored in localStorage `pens`.
+- `penSync()` rebuilds `PENS` (4 slots, with `w`, `s` and `t`), so the rest of the app keeps using slot indices.
+- `mixFor(r,g,b)` returns the coverage per slot. It's a log-density solve with the darkest pen first; black is the darkest pen.
+- Hatch spacing is width ÷ coverage. `penLook`/`texPat` draw the preview texture.
+
+**Tracing:**
+- Colour Contour outlines go through `edgeSmooth`/`smoothLine`. With `EDG` on, `edgeLines()` adds faint edges in the darkest pen.
+- Line art (`mode "line"`, `lineArt()`): threshold, then Guo-Hall thinning, then `chainPix`.
+
 **Settings data:**
 - `MK` holds pen/rack/plotter settings: up, dn, wait, side, swap, trav, out, host. Saved in localStorage key `pm`.
 - `MC` holds machine settings: teeth, pitch, spr=200, micro, rate, feed, acc.
@@ -68,9 +79,9 @@ Every failure has its own user-facing message, and the tests assert those messag
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 63: export 6, shell 27, settings 9, send 21.
+- Run the tests after any app change. All must pass. Current total is 95: export 6, shell 27, settings 9, send 21, pens 23, trace 9.
   ```bash
-  node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js
+  node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js
   ```
 - Bug fixes use TDD: write a failing test, then make it pass.
 - Repo is `Crimso-n/Plotter` (public); work goes to `main`. Build sources (Marlin, ESP3D clones) live outside the repo; `.build/` is gitignored.
