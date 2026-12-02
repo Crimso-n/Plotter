@@ -8,6 +8,7 @@ const PICS = {
     g.save(); g.translate(120, 560); g.rotate(-20 * Math.PI / 180); const sg = g.createLinearGradient(0, 0, 700, 0); sg.addColorStop(0, '#d2d2d2'); sg.addColorStop(.5, '#a8a8a8'); sg.addColorStop(1, '#c4c4c4');
     g.fillStyle = sg; g.fillRect(0, -5, 700, 10); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(0, -1, 700, 1.5); g.restore() },
   drawing: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 3; g.beginPath(); g.arc(300, 330, 80, 0, 7); g.stroke(); g.beginPath(); g.moveTo(450, 150); g.lineTo(850, 550); g.stroke() },
+  faint: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(100, 100, 300, 300); g.strokeStyle = '#777'; g.lineWidth = 1; g.beginPath(); g.moveTo(500, 150); g.lineTo(900, 150); g.stroke() },
 };
 async function slice(page, pic, mode, col, det) {
   return page.evaluate(([src, mode, col, det]) => {
@@ -45,6 +46,9 @@ const outlines = J => J.flat().filter(pl => pl.length > 2);
   const smp = []; lines.forEach((pl, li) => { let acc = 0; for (let i = 1; i < pl.length; i++) { const d = Math.hypot(pl[i][0] - pl[i - 1][0], pl[i][1] - pl[i - 1][1]); for (let t = 0; t < d; t += 2) smp.push([pl[i - 1][0] + (pl[i][0] - pl[i - 1][0]) * t / d, pl[i - 1][1] + (pl[i][1] - pl[i - 1][1]) * t / d, li, acc + t]); acc += d } });
   const dbl = smp.filter(a => smp.some(b => { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); return d > .3 && d < 1 && (a[2] !== b[2] || Math.abs(a[3] - b[3]) > 5) })).length;
   check('lineNoDouble: no parallel twin strokes', smp.length > 50 && dbl / smp.length < .05, dbl + ' of ' + smp.length + ' samples have a twin');
+  r = await slice(page, 'faint', 'line', 0);
+  const fl = r.J.flat().filter(pl => pl.every(p => Math.abs(p[1] - 150 * 420 / 960) < 2)).reduce((a, pl) => a + len(pl), 0);
+  check('lineFaint: thin grey dimension lines are kept', fl > 400 * 420 / 960 * .8, Math.round(fl) + ' mm of ' + Math.round(400 * 420 / 960));
   const ph = await page.evaluate(() => { __t.setImg(0); __t.setStyle('line', 0); const J = __t.gen(); return J.flat().length });
   check('linePhoto: Line art on a photo still finishes', ph >= 0, '');
   check('no page errors', errors.length === 0, errors.join('; '));

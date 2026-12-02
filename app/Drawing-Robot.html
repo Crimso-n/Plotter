@@ -409,7 +409,7 @@ if(/^M30/.test(c)){P(false);o.push("M400","M84 ; motors off","; done");return}
 o.push(l)});return o}
 function outG(){return MK.out?marlin(G):G}
 function grid(n){var cw=AW/n,ny=Math.max(1,Math.round(AH/cw));return{nx:n,ny:ny,cw:cw,ch:AH/ny}}
-var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320],line:[150,900]},det={contour:160,pixel:60,circles:80,cc:160,line:500},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
+var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320],line:[150,1200]},det={contour:160,pixel:60,circles:80,cc:160,line:700},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
 var MC={teeth:20,pitch:2,spr:200,micro:16,rate:2000,feed:40,acc:800},ST={theme:"light",trav:1,auto:1,spd:1,follow:1};
 try{var sv=JSON.parse(localStorage.getItem("ps")||"{}");for(var q in sv){if(q in ST)ST[q]=sv[q];else if(q in MC)MC[q]=sv[q]}if(sv.psz)PAP.sz=sv.psz;PAP.port=!!sv.pport;if(sv.pturn)PAP.turn=sv.pturn;if(sv.rdock)RK.dock=sv.rdock;if(sv.rpitch)RK.pitch=sv.rpitch}catch(e){}
 setSheet();
@@ -510,15 +510,19 @@ for(i=0;i<N;i++)if(K[i]&&!U[i]&&nbs(i).length===1)out.push(walk(i));
 for(i=0;i<N;i++)if(K[i]&&!U[i])out.push(walk(i));
 var res=[];out.forEach(function(ln){if(ln.length<3)return;var pl=ln.map(function(j){return[(j%nx+.5)*cw,(((j/nx)|0)+.5)*ch]}),sm=smoothLine(pl,2,cw*.3),len=0,k;
 for(k=1;k<sm.length;k++)len+=Math.hypot(sm[k][0]-sm[k-1][0],sm[k][1]-sm[k-1][1]);if(len<minLen)return;if(skip&&skip(sm))return;res.push(sm)});return res}
-// Line art: dark strokes -> Otsu threshold -> Zhang-Suen thinning -> one line along each stroke's centre
+// Line art: dark strokes -> threshold -> Guo-Hall thinning -> one line along each stroke's centre
 function lineArt(n){var g=grid(n),nx=g.nx,ny=g.ny,d=cells(nx,ny),N=nx*ny,B=new Uint8Array(N),H=new Uint32Array(256),i,t,x,y,Lm=new Uint8Array(N);
 for(i=0;i<N;i++){Lm[i]=Math.round(lum(d[i*4],d[i*4+1],d[i*4+2])*255);H[Lm[i]]++}
 var sum=0,sB=0,wB=0,best=0,thr=128;for(t=0;t<256;t++)sum+=t*H[t];for(t=0;t<256;t++){wB+=H[t];if(!wB)continue;var wF=N-wB;if(!wF)break;sB+=t*H[t];var mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;thr=t}}
+var bs2=0,bn2=0;for(t=thr+1;t<256;t++){bs2+=t*H[t];bn2+=H[t]}if(bn2)thr=Math.round(thr+(bs2/bn2-thr)*.6);
 for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;B[i]=Lm[i]<=thr?1:0}
+// grow strokes by one pixel first, so 1-px strokes are solid enough to thin cleanly
+var B0=B.slice();for(y=2;y<ny-2;y++)for(x=2;x<nx-2;x++){i=y*nx+x;if(!B0[i]&&(B0[i-1]||B0[i+1]||B0[i-nx]||B0[i+nx]||B0[i-nx-1]||B0[i-nx+1]||B0[i+nx-1]||B0[i+nx+1]))B[i]=1}
 var ch=true,del=[];while(ch){ch=false;for(var pass=0;pass<2;pass++){del.length=0;
 for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;if(!B[i])continue;var p2=B[i-nx],p3=B[i-nx+1],p4=B[i+1],p5=B[i+nx+1],p6=B[i+nx],p7=B[i+nx-1],p8=B[i-1],p9=B[i-nx-1],
-bn=p2+p3+p4+p5+p6+p7+p8+p9;if(bn<2||bn>6)continue;var an=(!p2&&p3)+(!p3&&p4)+(!p4&&p5)+(!p5&&p6)+(!p6&&p7)+(!p7&&p8)+(!p8&&p9)+(!p9&&p2);if(an!==1)continue;
-if(pass===0?(p2*p4*p6===0&&p4*p6*p8===0):(p2*p4*p8===0&&p2*p6*p8===0))del.push(i)}
+C=(!p2&&(p3||p4))+(!p4&&(p5||p6))+(!p6&&(p7||p8))+(!p8&&(p9||p2));if(C!==1)continue;
+var N1=(p9||p2)+(p3||p4)+(p5||p6)+(p7||p8),N2=(p2||p3)+(p4||p5)+(p6||p7)+(p8||p9),NN=Math.min(N1,N2);if(NN<2||NN>3)continue;
+var mm=pass===0?((p6||p7||!p9)&&p8):((p2||p3||!p5)&&p4);if(!mm)del.push(i)}
 if(del.length){ch=true;del.forEach(function(k){B[k]=0})}}}
 return chainPix(B,nx,ny,g.cw,g.ch,1.5)}
 // spatial index of drawn lines, so edge lines that sit on an outline already drawn are skipped
