@@ -606,7 +606,7 @@ function fl(){if(op){op.stroke();op=null}}
 for(;z<M.length;z++){m=M[z];if(m.s>=d1)break;if(m.k!=="draw"&&m.k!=="travel")continue;a=Math.max(d0,m.s);b=Math.min(d1,m.s+m.l);if(b<=a)continue;key=m.k==="draw"?m.p:-1;
 if(key!==md){fl();md=key;op=key<0?ct:ci;
 if(key<0){op.lineCap="butt";op.setLineDash([Math.max(3,sc*1.8),Math.max(3,sc*1.6)]);op.strokeStyle=TRAV;op.lineWidth=Math.max(1,sc*.35)}
-else{var lk=penLook(key);op.setLineDash([]);op.lineCap="round";op.lineJoin="round";op.strokeStyle=lk.tex==="solid"?PENS[key].c:texPat(key,op);op.globalAlpha=lk.alpha;op.lineWidth=Math.max(.9,lk.lw*sc)}
+else{var lk=penLook(key);op.setLineDash([]);op.lineCap="round";op.lineJoin="round";op.strokeStyle=lk.tex==="solid"?PENS[key].c:texPat(key,op);var rw=lk.lw*sc;op.globalAlpha=lk.alpha*Math.min(1,rw/.9);op.lineWidth=Math.max(.9,rw)}
 op.beginPath();lx=ly=-1e9}
 p=seg(m,a,b);if(Math.abs(p[0]-lx)>.001||Math.abs(p[1]-ly)>.001)op.moveTo(X(p[0]),Y(p[1]));op.lineTo(X(p[2]),Y(p[3]));lx=p[2];ly=p[3]}
 fl();ci.globalAlpha=1;ci.setLineDash([]);ct.setLineDash([])}

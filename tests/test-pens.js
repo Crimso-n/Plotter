@@ -68,6 +68,18 @@ const reload = async page => { await page.reload(); await page.waitForTimeout(30
   await page.fill('#setl .lpen >> nth=0 >> input[aria-label="Pen name"]', '<img src=x onerror="window.__x=1">Cyan'); await page.press('#setl .lpen >> nth=0 >> input[aria-label="Pen name"]', 'Tab'); await page.waitForTimeout(300);
   await page.keyboard.press('Escape');
   check('penNameText: a pen name with markup is shown as text', await page.evaluate(() => !window.__x && !document.querySelector('#pens img')), '');
+  // Preview tone: on a small screen, thin lines must not look darker than the plot will be
+  {
+    const ph = await browser.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625 });
+    await ph.goto(page.url()); await ph.waitForTimeout(3000);
+    await ph.evaluate(() => { const c = document.createElement('canvas'); c.width = 960; c.height = 679; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.fillStyle = '#111'; g.fillRect(0, 0, 40, 40); g.fillStyle = 'rgb(240,200,190)'; g.fillRect(480, 0, 480, 679); __t.setPic(c); __t.setStyle('pixel', 1); __t.go('style') });
+    await ph.click('#doSlice'); await ph.waitForTimeout(4000);
+    await ph.evaluate(() => { const s = document.querySelector('#scrub'); s.value = 1000; s.dispatchEvent(new Event('input')) }); await ph.waitForTimeout(500);
+    const L = await ph.evaluate(() => { const b = __t.board(), cv = document.querySelector('#cv'), g = cv.getContext('2d'), X = x => (x - b.VX) * b.sc * b.dpr, Y = y => (y - b.VY) * b.sc * b.dpr;
+      const d = g.getImageData(Math.round(X(260)), Math.round(Y(80)), Math.round(140 * b.sc * b.dpr), Math.round(140 * b.sc * b.dpr)).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2]; return s / (d.length / 4) / 255 });
+    check('previewTone: light pink previews light on a phone-sized screen', L > .7, 'mean lightness ' + L.toFixed(2) + ' (pink is about .83)');
+    await ph.close();
+  }
   await page.evaluate(() => localStorage.clear()); await reload(page);
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close(); finish();

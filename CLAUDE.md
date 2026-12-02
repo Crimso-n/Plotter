@@ -79,7 +79,7 @@ Every failure has its own user-facing message, and the tests assert those messag
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 95: export 6, shell 27, settings 9, send 21, pens 23, trace 9.
+- Run the tests after any app change. All must pass. Current total is 96: export 6, shell 27, settings 9, send 21, pens 24, trace 9.
   ```bash
   node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js
   ```
