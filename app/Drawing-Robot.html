@@ -428,13 +428,13 @@ var LUT=new Uint8Array(256),t;for(l=0;l<256;l++){t=(l-lo2)*k/255;t=t<0?0:t>1?1:t
 for(i=0;i<d.length;i+=4){d[i]=LUT[d[i]];d[i+1]=LUT[d[i+1]];d[i+2]=LUT[d[i+2]]}return d}
 function cells(nx,ny){var c=document.createElement("canvas");c.width=nx;c.height=ny;var g=c.getContext("2d");g.imageSmoothingQuality="high";drawSrc(g,SRC[img].c,nx,ny);return levels(g.getImageData(0,0,nx,ny).data)}
 function cmyk(r,g,b){r/=255;g/=255;b/=255;var k=Math.max(0,1-Math.max(r,g,b)-.18)*.5,d=1-k;return[(1-r-k)/d,(1-g-k)/d,(1-b-k)/d,k]}
-function hatch(cx,cy,cs,ang,a){var n=Math.max(1,Math.round(a*cs*2)),t=ang*Math.PI/180,dx=Math.cos(t),dy=Math.sin(t),nx=-dy,ny=dx,h=cs/2*.94,half=h*(Math.abs(nx)+Math.abs(ny)),pts=[],i,o,bx,by,t0,t1,a1,a2;
+function hatch(cx,cy,cs,ang,a,w){var n=Math.max(1,Math.round(a*cs/(w||.5))),t=ang*Math.PI/180,dx=Math.cos(t),dy=Math.sin(t),nx=-dy,ny=dx,h=cs/2*.94,half=h*(Math.abs(nx)+Math.abs(ny)),pts=[],i,o,bx,by,t0,t1,a1,a2;
 for(i=0;i<n;i++){o=-half+(i+.5)*2*half/n;bx=nx*o;by=ny*o;t0=-1e9;t1=1e9;
 if(Math.abs(dx)<1e-9){if(Math.abs(bx)>h)continue}else{a1=(-h-bx)/dx;a2=(h-bx)/dx;t0=Math.max(t0,Math.min(a1,a2));t1=Math.min(t1,Math.max(a1,a2))}
 if(Math.abs(dy)<1e-9){if(Math.abs(by)>h)continue}else{a1=(-h-by)/dy;a2=(h-by)/dy;t0=Math.max(t0,Math.min(a1,a2));t1=Math.min(t1,Math.max(a1,a2))}
 if(t1-t0<.05)continue;var p=[[cx+bx+dx*t0,cy+by+dy*t0],[cx+bx+dx*t1,cy+by+dy*t1]];if(i%2)p.reverse();pts.push(p[0],p[1])}
 return pts}
-function spiral(cx,cy,cs,a){var pc=.38,r0=Math.max(.3,cs*(.14+.52*a)),n=Math.max(1,Math.round(Math.pow(a,1.6)*r0/pc)),rin=Math.max(.2,r0-n*pc),st=n*(8+Math.round(r0*3)),pts=[],i,t,r,an;
+function spiral(cx,cy,cs,a,w){var pc=(w||.4)*.95,r0=Math.max(.3,cs*(.14+.52*a)),n=Math.max(1,Math.round(Math.pow(a,1.6)*r0/pc)),rin=Math.max(.2,r0-n*pc),st=n*(8+Math.round(r0*3)),pts=[],i,t,r,an;
 for(i=0;i<=st;i++){t=i/st;r=r0+(rin-r0)*t;an=t*n*2*Math.PI-Math.PI/2;pts.push([cx+r*Math.cos(an),cy+r*Math.sin(an)])}return pts}
 function contour(n){var g=grid(n),nx=g.nx,ny=g.ny,NX=nx+1,NY=ny+1,d=cells(NX,NY),L=new Float32Array(NX*NY),i,j,out=[],sx=g.cw,sy=g.ch;
 for(i=0;i<NX*NY;i++)L[i]=(.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2])/255;
@@ -473,7 +473,7 @@ var l2=new Uint8Array(N);
 for(j=0;j<ny;j++)for(i=0;i<nx;i++){var cnt={},best=lab[j*nx+i],bc=0,x,y,l;for(y=Math.max(0,j-1);y<=Math.min(ny-1,j+1);y++)for(x=Math.max(0,i-1);x<=Math.min(nx-1,i+1);x++){l=lab[y*nx+x];cnt[l]=(cnt[l]||0)+1}
 for(l in cnt)if(cnt[l]>bc||(cnt[l]===bc&&+l===lab[j*nx+i])){bc=cnt[l];best=+l}l2[j*nx+i]=best}
 return{lab:l2,cen:cen}}
-function fill(J,lab,nx,ny,k,p,a){var th=PENS[p].a*Math.PI/180,dx=Math.cos(th),dy=Math.sin(th),vx=-dy,vy=dx,s=Math.max(.5,Math.min(2.2,.5/a)),cw=AW/nx,ch=AH/ny,st=Math.min(cw,ch)*.5,R=Math.hypot(AW,AH)/2+2,mx=AW/2,my=AH/2,o,t,L=[];
+function fill(J,lab,nx,ny,k,p,a){var th=PENS[p].a*Math.PI/180,dx=Math.cos(th),dy=Math.sin(th),vx=-dy,vy=dx,pw=PENS[p].w,s=Math.max(pw*.9,Math.min(pw*6,pw/a)),cw=AW/nx,ch=AH/ny,st=Math.min(cw,ch)*.5,R=Math.hypot(AW,AH)/2+2,mx=AW/2,my=AH/2,o,t,L=[];
 for(o=-R;o<=R;o+=s){var run=null,sg=[],x,y,ix,iy;
 for(t=-R;t<=R;t+=st){x=mx+vx*o+dx*t;y=my+vy*o+dy*t;ix=Math.floor(x/cw);iy=Math.floor(y/ch);
 if(ix>=0&&iy>=0&&ix<nx&&iy<ny&&lab[iy*nx+ix]===k){if(!run)run=[x,y,x,y];else{run[2]=x;run[3]=y}}else if(run){if(Math.hypot(run[2]-run[0],run[3]-run[1])>.3)sg.push(run);run=null}}
@@ -494,10 +494,10 @@ if(src==="3d")return gen3d();if(src==="map")return genMap();
 if(mode==="contour"){if(col){ccontour(J);return J}J[bk]=nn(contour(n));return J}
 d=cells(nx,ny);
 for(j=0;j<ny;j++)for(ii=0;ii<nx;ii++){i=j%2?nx-1-ii:ii;o=(j*nx+i)*4;cx=(i+.5)*g.cw;cy=(j+.5)*g.ch;
-if(!col){a=Math.min(1,Math.pow(1-lum(d[o],d[o+1],d[o+2]),.9)*1.1);if(a>=.05)J[bk].push(mode==="pixel"?hatch(cx,cy,cs,PENS[bk].a,a):spiral(cx,cy,cs,a));continue}
+if(!col){a=Math.min(1,Math.pow(1-lum(d[o],d[o+1],d[o+2]),.9)*1.1);if(a>=.05)J[bk].push(mode==="pixel"?hatch(cx,cy,cs,PENS[bk].a,a,PENS[bk].w):spiral(cx,cy,cs,a,PENS[bk].w));continue}
 v=mixFor(d[o],d[o+1],d[o+2]);
 for(p=0;p<4;p++){if(!PENS[p].on)continue;a=Math.min(1,v[p]*INK);if(a<.05)continue;
-var pl=mode==="pixel"?hatch(cx,cy,cs,PENS[p].a,a):spiral(cx+PENS[p].ox*cs,cy+PENS[p].oy*cs,cs,a);if(pl.length>1)J[p].push(pl)}}
+var pl=mode==="pixel"?hatch(cx,cy,cs,PENS[p].a,a,PENS[p].w):spiral(cx+PENS[p].ox*cs,cy+PENS[p].oy*cs,cs,a,PENS[p].w);if(pl.length>1)J[p].push(pl)}}
 return J}
 function program(J){M=[];G=["G21 G90 ; mm, absolute","; G0 pen up, G1 pen down","; sheet "+PAP.sz+" "+(PAP.port?"portrait, turned "+(PAP.turn==="cw"?"clockwise":"counter-clockwise")+" onto the landscape bed":"landscape")+", "+SHW+" x "+SHH+" mm, origin top-left, tool rack on the left"];
 var cx=0,cy=0,acc=0,cd=0,ct=0,tc=0,sk=0,seq=ORDER.filter(function(q){return J[q].length}),head=-1;

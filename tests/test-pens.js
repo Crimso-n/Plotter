@@ -24,6 +24,11 @@ const reload = async page => { await page.reload(); await page.waitForTimeout(30
   check('mixWhite: white needs no ink', a.every(v => v < .03), JSON.stringify(a));
   a = await page.evaluate(() => { const L = __t.LIB(); L.push({ id: 'pb', n: 'Pencil', t: 'pencil', c: '#2a2a2a', w: .35, s: .4 }); for (let i = 0; i < 4; i++) __t.RACK()[i] = 'pb'; __t.penSync(); const r = __t.mixFor(0, 0, 0); L.pop(); __t.RACK().splice(0, 4, 'c', 'm', 'y', 'k'); __t.penSync(); return r });
   check('mixWeak: pencils alone on black stay within 0..1', a.every(v => isFinite(v) && v >= 0 && v <= 1), JSON.stringify(a));
+  // Task 3: width-aware hatching
+  const hc = await page.evaluate(() => [__t.hatch(0, 0, 4, 0, .5, .4).length, __t.hatch(0, 0, 4, 0, .5, 1.2).length]);
+  check('hatchWidth: a crayon (1.2 mm) needs fewer lines than a fineliner (0.4 mm)', hc[1] < hc[0], JSON.stringify(hc));
+  const sp = await page.evaluate(() => [__t.spiral(0, 0, 6, .6, .4).length, __t.spiral(0, 0, 6, .6, 1.2).length]);
+  check('spiralWidth: a wide pen draws fewer spiral turns', sp[1] < sp[0], JSON.stringify(sp));
   await page.evaluate(() => localStorage.clear()); await reload(page);
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close(); finish();
