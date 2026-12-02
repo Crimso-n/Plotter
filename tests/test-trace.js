@@ -3,6 +3,10 @@ const { openApp, check, finish } = require('./harness');
 const PICS = {
   ellipse: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.save(); g.translate(480, 340); g.rotate(Math.PI / 6); g.fillStyle = '#111'; g.beginPath(); g.ellipse(0, 0, 300, 140, 0, 0, 7); g.fill(); g.restore() },
   thin: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 3; g.beginPath(); g.moveTo(80, 600); g.lineTo(880, 120); g.stroke() },
+  shaft: g => { let bg = g.createLinearGradient(0, 0, 960, 0); bg.addColorStop(0, '#ffffff'); bg.addColorStop(1, '#e6e6e6'); g.fillStyle = bg; g.fillRect(0, 0, 960, 679);
+    g.fillStyle = '#18181a'; g.fillRect(700, 60, 220, 130); g.fillStyle = '#f2c318'; g.fillRect(640, 80, 60, 90);
+    g.save(); g.translate(120, 560); g.rotate(-20 * Math.PI / 180); const sg = g.createLinearGradient(0, 0, 700, 0); sg.addColorStop(0, '#d2d2d2'); sg.addColorStop(.5, '#a8a8a8'); sg.addColorStop(1, '#c4c4c4');
+    g.fillStyle = sg; g.fillRect(0, -5, 700, 10); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(0, -1, 700, 1.5); g.restore() },
 };
 async function slice(page, pic, mode, col, det) {
   return page.evaluate(([src, mode, col, det]) => {
@@ -23,6 +27,16 @@ const outlines = J => J.flat().filter(pl => pl.length > 2);
   r = await slice(page, 'thin', 'contour', 1);
   const longest = Math.max(0, ...outlines(r.J).map(len));
   check('traceThin: a thin dark line survives', longest > 100, 'longest ' + Math.round(longest) + ' mm');
+  // Task 7: edge lines (low-contrast edges such as a metal shaft become clean single lines)
+  r = await slice(page, 'shaft', 'contour', 1);
+  const S = 420 / 960, ang = -20 * Math.PI / 180, ux = Math.cos(ang), uy = Math.sin(ang), x0 = 120 * S, y0 = 560 * S, L = 700 * S;
+  let best = 0;
+  r.J.flat().filter(pl => pl.length > 2).forEach(pl => { const ts = [], off = pl.map(p => { const dx = p[0] - x0, dy = p[1] - y0, t = dx * ux + dy * uy; ts.push(t); return Math.abs(-dx * uy + dy * ux) });
+    if (off.filter(o => o < 4).length / off.length < .9) return; best = Math.max(best, (Math.min(L, Math.max(...ts)) - Math.max(0, Math.min(...ts))) / L) });
+  check('edgeShaft: a grey shaft gets one long clean line along it', best >= .6, 'best single line covers ' + Math.round(best * 100) + '% of the shaft');
+  r = await slice(page, 'shaft', 'contour', 1, { cc: 320 });
+  check('edgeSpeed: maximum detail still slices in under 8 s', r.ms < 8000, Math.round(r.ms) + ' ms');
+  await page.evaluate(() => Object.assign(__t.det(), { cc: 160 }));
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close(); finish();
 })();

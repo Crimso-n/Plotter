@@ -291,6 +291,7 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <div class="tgl" id="tCol">Ink<div class="seg"><button data-v="1" class="on">Color</button><button data-v="0">Single</button></div></div>
 <div class="tgl" id="tPen">Pen<div class="pk" id="pk"></div></div>
 <div class="tgl" id="tOut">Outlines<div class="seg"><button data-v="0" class="on">Black</button><button data-v="1">Colored</button></div></div>
+<div class="tgl" id="tEdge">Edge lines<div class="seg"><button data-v="1" class="on">On</button><button data-v="0">Off</button></div></div>
 <div class="tgl" id="tFit">Picture<div class="seg"><button data-v="0" class="on">Fill sheet</button><button data-v="1">Fit</button></div></div>
 <div class="det" id="tCon">Contrast<input type="range" id="conr" aria-label="Contrast" min="0" max="150" value="100"><b id="conv">100%</b></div>
 <div class="det" id="tInk">Ink amount<input type="range" id="inkr" aria-label="Ink amount" min="50" max="150" value="100"><b id="inkv">100%</b></div>
@@ -407,7 +408,7 @@ if(/^M30/.test(c)){P(false);o.push("M400","M84 ; motors off","; done");return}
 o.push(l)});return o}
 function outG(){return MK.out?marlin(G):G}
 function grid(n){var cw=AW/n,ny=Math.max(1,Math.round(AH/cw));return{nx:n,ny:ny,cw:cw,ch:AH/ny}}
-var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320]},det={contour:160,pixel:60,circles:80,cc:160},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,sp=3,showTrav=true;
+var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320]},det={contour:160,pixel:60,circles:80,cc:160},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
 var MC={teeth:20,pitch:2,spr:200,micro:16,rate:2000,feed:40,acc:800},ST={theme:"light",trav:1,auto:1,spd:1,follow:1};
 try{var sv=JSON.parse(localStorage.getItem("ps")||"{}");for(var q in sv){if(q in ST)ST[q]=sv[q];else if(q in MC)MC[q]=sv[q]}if(sv.psz)PAP.sz=sv.psz;PAP.port=!!sv.pport;if(sv.pturn)PAP.turn=sv.pturn;if(sv.rdock)RK.dock=sv.rdock;if(sv.rpitch)RK.pitch=sv.rpitch}catch(e){}
 setSheet();
@@ -488,6 +489,28 @@ function edgeSmooth(ln,sx,sy){var n=ln.length,cl=n>2&&ln[0][0]===ln[n-1][0]&&ln[
 for(i=0;i<n-1;i++)o.push([(ln[i][0]+ln[i+1][0])/2*sx,(ln[i][1]+ln[i+1][1])/2*sy]);
 if(cl)o.push(o[0]);else{o.unshift([ln[0][0]*sx,ln[0][1]*sy]);o.push([ln[n-1][0]*sx,ln[n-1][1]*sy])}
 return smoothLine(o,2,Math.min(sx,sy)*.08)}
+// edge lines: gradient edges on a fine grey grid, thinned to 1 px, linked by hysteresis and chained into smooth single lines (mm)
+function edgeLines(nx,skip){var g=grid(nx),ny=g.ny,d=cells(nx,ny),N=nx*ny,Lm=new Float32Array(N),Mg=new Float32Array(N),Dr=new Uint8Array(N),E=new Uint8Array(N),i,x,y,mx=0;
+for(i=0;i<N;i++)Lm[i]=lum(d[i*4],d[i*4+1],d[i*4+2]);
+for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;var a=Lm[i-nx-1],b=Lm[i-nx],c=Lm[i-nx+1],l=Lm[i-1],r=Lm[i+1],e=Lm[i+nx-1],f=Lm[i+nx],h=Lm[i+nx+1],
+gx=c+2*r+h-a-2*l-e,gy=e+2*f+h-a-2*b-c,m=Math.hypot(gx,gy);Mg[i]=m;if(m>mx)mx=m;var an=(Math.atan2(gy,gx)*180/Math.PI+180)%180;Dr[i]=an<22.5||an>=157.5?0:an<67.5?1:an<112.5?2:3}
+if(mx<1e-6)return[];var hi=.12*mx,lo=.05*mx,OF=[[1,0],[1,1],[0,1],[-1,1]],st=[];
+for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;var m2=Mg[i];if(m2<lo)continue;var o=OF[Dr[i]],p1=Mg[i+o[1]*nx+o[0]],p2=Mg[i-o[1]*nx-o[0]];if(m2>=p1&&m2>=p2){E[i]=m2>=hi?2:1;if(m2>=hi)st.push(i)}}
+var K=new Uint8Array(N),NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1];while(st.length){i=st.pop();if(K[i])continue;K[i]=1;NB.forEach(function(q){var j=i+q;if(E[j]&&!K[j])st.push(j)})}
+function nbs(i){var o=[];NB.forEach(function(q){var j=i+q;if(K[j])o.push(j)});return o}
+var U=new Uint8Array(N),out=[];
+function walk(s0){var ln=[s0],cur=s0;U[s0]=1;for(;;){var nx2=nbs(cur).filter(function(j){return!U[j]});if(!nx2.length)break;
+var pv=ln.length>1?ln[ln.length-2]:-1,best=nx2[0];if(pv>=0){var dx0=cur%nx-pv%nx,dy0=((cur/nx)|0)-((pv/nx)|0),bs=-9;nx2.forEach(function(j){var s2=(j%nx-cur%nx)*dx0+(((j/nx)|0)-((cur/nx)|0))*dy0;if(s2>bs){bs=s2;best=j}})}
+U[best]=1;ln.push(best);cur=best}return ln}
+for(i=0;i<N;i++)if(K[i]&&!U[i]&&nbs(i).length===1)out.push(walk(i));
+for(i=0;i<N;i++)if(K[i]&&!U[i])out.push(walk(i));
+var res=[];out.forEach(function(ln){if(ln.length<3)return;var pl=ln.map(function(j){return[(j%nx+.5)*g.cw,(((j/nx)|0)+.5)*g.ch]}),sm=smoothLine(pl,2,g.cw*.3),len=0,k;
+for(k=1;k<sm.length;k++)len+=Math.hypot(sm[k][0]-sm[k-1][0],sm[k][1]-sm[k-1][1]);if(len<2)return;if(skip&&skip(sm))return;res.push(sm)});return res}
+// spatial index of drawn lines, so edge lines that sit on an outline already drawn are skipped
+function nearIdx(L,r){var H={},i,k;function put(x,y){var key=Math.floor(x/r)+"_"+Math.floor(y/r);(H[key]=H[key]||[]).push([x,y])}
+L.forEach(function(pl){for(i=1;i<pl.length;i++){var a=pl[i-1],b=pl[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(r/2)));for(k=0;k<=n;k++)put(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n)}});
+return function(x,y){var cx=Math.floor(x/r),cy=Math.floor(y/r),u,v,q,z;for(u=-1;u<=1;u++)for(v=-1;v<=1;v++){q=H[(cx+u)+"_"+(cy+v)];if(q)for(z=0;z<q.length;z++)if(Math.hypot(q[z][0]-x,q[z][1]-y)<r)return true}return false}}
+function darkPen(){var b=bpen(),bd=-1;PENS.forEach(function(p,i){if(!p.on)return;var c=hexRgb(p.c),dk2=p.s*(3-c[0]-c[1]-c[2]);if(dk2>bd){bd=dk2;b=i}});return b}
 function regions(nx,ny){var d=cells(nx,ny),N=nx*ny,K=8,cen=[],i,j,k,it,px=[],lab=new Uint8Array(N),idx=[];
 for(i=0;i<N;i++){px.push([d[i*4],d[i*4+1],d[i*4+2]]);idx.push(i)}
 idx.sort(function(a,b){return lum(px[a][0],px[a][1],px[a][2])-lum(px[b][0],px[b][1],px[b][2])});
@@ -512,9 +535,10 @@ for(k=0;k<K;k++){if(!col)break;for(p=0;p<4;p++){if(!PENS[p].on)continue;var a=Ma
 var E=[];
 function addE(i0,j0,i1,j1,la,lb){E.push({o:LU[la]<=LU[lb]?la:lb,q:[[i0,j0],[i1,j1]]})}
 for(j=0;j<ny;j++)for(i=0;i<nx;i++){var l=lab[j*nx+i];if(i<nx-1&&lab[j*nx+i+1]!==l)addE(i+1,j,i+1,j+1,l,lab[j*nx+i+1]);if(j<ny-1&&lab[(j+1)*nx+i]!==l)addE(i,j+1,i+1,j+1,l,lab[(j+1)*nx+i])}
-function outl(es,pn){var L=[];chain(es.map(function(e){return{q:e.q}})).forEach(function(ln){var t=edgeSmooth(ln,g.cw,g.ch);if(t.length>1)L.push(t)});J[pn]=J[pn].concat(nn(L))}
+var OUT=[];function outl(es,pn){var L=[];chain(es.map(function(e){return{q:e.q}})).forEach(function(ln){var t=edgeSmooth(ln,g.cw,g.ch);if(t.length>1){L.push(t);OUT.push(t)}});J[pn]=J[pn].concat(nn(L))}
 if(!oc)outl(E,bk);
-else for(k=0;k<K;k++){var es=E.filter(function(e){return e.o===k});if(!es.length)continue;var dp=bk,m=0;for(p=0;p<4;p++)if(PENS[p].on&&V[k][p]>m){m=V[k][p];dp=p}outl(es,dp)}}
+else for(k=0;k<K;k++){var es=E.filter(function(e){return e.o===k});if(!es.length)continue;var dp=bk,m=0;for(p=0;p<4;p++)if(PENS[p].on&&V[k][p]>m){m=V[k][p];dp=p}outl(es,dp)}
+if(EDG){var near=nearIdx(OUT,.8),ep=darkPen(),EL=edgeLines(Math.min(900,Math.round(det.cc*2.5)),function(pl){var c=0;pl.forEach(function(q){if(near(q[0],q[1]))c++});return c>=pl.length*.6});if(EL.length)J[ep]=J[ep].concat(nn(EL,J[ep].length?J[ep][J[ep].length-1].slice(-1)[0]:null))}}
 function gen(){var J=[[],[],[],[]],n=det[kk()],g=grid(n),nx=g.nx,ny=g.ny,cs=g.cw,i,j,ii,p,o,v,cx,cy,a,d,bk=bpen();
 if(src==="3d")return gen3d();if(src==="map")return genMap();
 if(mode==="contour"){if(col){ccontour(J);return J}J[bk]=nn(contour(n));return J}
@@ -663,7 +687,7 @@ se.onchange=function(){RACK[i]=se.value;penSync();penSave();plist();pens();modeU
 var t=document.createElement("button");t.className="tg"+(q.on?" on":"");t.setAttribute("aria-label","Use "+q.n);t.onclick=function(){if(q.on&&PENS.filter(function(z){return z.on}).length<2){toast("Keep at least one pen on");return}q.on=q.on?0:1;ON[i]=q.on;penSave();plist();pens();toast("Tool directory updated. Slice again")};r.appendChild(t);p.appendChild(r)})}
 function pens(){var p=$("#pens");p.innerHTML="";PENS.forEach(function(q,i){p.innerHTML+='<div class="pen'+(q.on?"":" off")+'" id="p'+i+'"><i style="background:'+q.c+'"></i>'+q.n+'</div>'})}
 function modeUI(){$$(".mc").forEach(function(b){b.classList.toggle("on",b.dataset.m===mode)});var k=kk(),r=$("#detail");r.min=DET[k][0];r.max=DET[k][1];r.value=det[k];
-$("#tOut").style.display=(mode==="contour"&&col)?"":"none";$("#tPen").style.display=col?"none":"";if(!PENS[sp].on)sp=bpen();var pk=$("#pk");pk.innerHTML="";PENS.forEach(function(q,i){if(!q.on)return;var bt=document.createElement("button");bt.style.background=q.c;bt.setAttribute("aria-label",q.n);bt.className=i===sp?"on":"";bt.onclick=function(){sp=i;modeUI()};pk.appendChild(bt)});$$("#tCol button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===col)});$$("#tOut button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===oc)});$$("#tFit button").forEach(function(b){b.classList.toggle("on",(+b.dataset.v===1)===FIT)});$("#tInk").style.display=col?"":"none";detv()}
+$("#tOut").style.display=$("#tEdge").style.display=(mode==="contour"&&col)?"":"none";$$("#tEdge button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===EDG)});$("#tPen").style.display=col?"none":"";if(!PENS[sp].on)sp=bpen();var pk=$("#pk");pk.innerHTML="";PENS.forEach(function(q,i){if(!q.on)return;var bt=document.createElement("button");bt.style.background=q.c;bt.setAttribute("aria-label",q.n);bt.className=i===sp?"on":"";bt.onclick=function(){sp=i;modeUI()};pk.appendChild(bt)});$$("#tCol button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===col)});$$("#tOut button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===oc)});$$("#tFit button").forEach(function(b){b.classList.toggle("on",(+b.dataset.v===1)===FIT)});$("#tInk").style.display=col?"":"none";detv()}
 function detv(){var k=kk(),g=grid(det[k]);$("#detv").textContent=mode==="contour"?g.nx+" × "+g.ny+" px grid":g.nx+" × "+g.ny+" cells"}
 $$(".mc").forEach(function(b){b.onclick=function(){mode=b.dataset.m;modeUI()}});
 $("#detail").oninput=function(e){det[kk()]=+e.target.value;detv()};
@@ -671,6 +695,7 @@ $("#tCol").onclick=function(e){var b=e.target.closest("button");if(!b)return;col
 $("#conr").oninput=function(e){CON=+e.target.value/100;$("#conv").textContent=e.target.value+"%"};
 $("#inkr").oninput=function(e){INK=+e.target.value/100;$("#inkv").textContent=e.target.value+"%"};
 $("#tFit").onclick=function(e){var b=e.target.closest("button");if(!b)return;FIT=+b.dataset.v===1;modeUI();drawImport()};
+$("#tEdge").onclick=function(e){var b=e.target.closest("button");if(!b)return;EDG=+b.dataset.v;modeUI()};
 $("#tOut").onclick=function(e){var b=e.target.closest("button");if(!b)return;oc=+b.dataset.v;modeUI()};
 function fm(s){s=Math.round(s);return s>=3600?Math.floor(s/3600)+"h "+Math.round(s%3600/60)+"m":Math.floor(s/60)+":"+("0"+(s%60)).slice(-2)}
 function stepsPerMm(){return MC.spr*MC.micro/(MC.teeth*MC.pitch)}
