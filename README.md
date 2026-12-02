@@ -70,6 +70,7 @@ Open `app/Drawing-Robot.html` in a browser on your PC or phone. It works offline
 its typeface. Four steps run along the top:
 
 1. **Image**: choose a picture, draw shapes, or load a 3D model or a route, then pick the paper size and orientation.
+   - **Text**: open a Word (.docx) or .txt file, or type or paste text. Lines starting with `#` become headings, and `1.` or `-` start lists. It's written in a single-stroke handwriting font (Print or Cursive) where every letter comes out a little different (**Messiness**). **New handwriting** reshuffles it, and long text flows onto several pages (pick the page on the Style step). Fonts: SIL Open Font License, see `docs/fonts-OFL.txt`.
 2. **Style**: choose a style, set contrast/ink/detail, pick which pen sits in each rack slot (T1–T4) and switch slots on or off, then **Slice**.
    - **Contour**: colour areas with smooth outlines. *Edge lines* (on by default) also draws faint edges, such as metal shafts, as single clean lines.
    - **Line art**: for sketches and technical drawings. Every dark line is drawn once, along its centre. Small text and numbers are found and traced on a finer grid, so they survive at low detail.
