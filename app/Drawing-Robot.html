@@ -407,7 +407,7 @@ if(/^M30/.test(c)){P(false);o.push("M400","M84 ; motors off","; done");return}
 o.push(l)});return o}
 function outG(){return MK.out?marlin(G):G}
 function grid(n){var cw=AW/n,ny=Math.max(1,Math.round(AH/cw));return{nx:n,ny:ny,cw:cw,ch:AH/ny}}
-var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,200]},det={contour:160,pixel:60,circles:80,cc:90},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,sp=3,showTrav=true;
+var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320]},det={contour:160,pixel:60,circles:80,cc:160},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,sp=3,showTrav=true;
 var MC={teeth:20,pitch:2,spr:200,micro:16,rate:2000,feed:40,acc:800},ST={theme:"light",trav:1,auto:1,spd:1,follow:1};
 try{var sv=JSON.parse(localStorage.getItem("ps")||"{}");for(var q in sv){if(q in ST)ST[q]=sv[q];else if(q in MC)MC[q]=sv[q]}if(sv.psz)PAP.sz=sv.psz;PAP.port=!!sv.pport;if(sv.pturn)PAP.turn=sv.pturn;if(sv.rdock)RK.dock=sv.rdock;if(sv.rpitch)RK.pitch=sv.rpitch}catch(e){}
 setSheet();
@@ -474,9 +474,20 @@ function chain(S,kf){var mp={},out=[];function key(p){return kf?kf(p):p[0]*10007
 S.forEach(function(s,id){s.u=0;[key(s.q[0]),key(s.q[1])].forEach(function(k){(mp[k]=mp[k]||[]).push(id)})});
 function ext(line){for(;;){var e=line[line.length-1],l=mp[key(e)]||[],g=-1,z;for(z=0;z<l.length;z++)if(!S[l[z]].u){g=l[z];break}if(g<0)return;S[g].u=1;var q=S[g].q;line.push(key(q[0])===key(e)?q[1]:q[0])}}
 S.forEach(function(s){if(s.u)return;s.u=1;var ln=[s.q[0],s.q[1]];ext(ln);ln.reverse();ext(ln);out.push(ln)});return out}
-function tidy(ln,sx,sy){var o=[ln[0]],i,it,r,p,q;for(i=1;i<ln.length-1;i++){var a=o[o.length-1],b=ln[i],c=ln[i+1];if((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])!==0)o.push(b)}o.push(ln[ln.length-1]);
-for(it=0;it<2;it++){r=[o[0]];for(i=0;i<o.length-1;i++){p=o[i];q=o[i+1];r.push([.75*p[0]+.25*q[0],.75*p[1]+.25*q[1]],[.25*p[0]+.75*q[0],.25*p[1]+.75*q[1]])}r.push(o[o.length-1]);o=r}
-return o.map(function(p){return[p[0]*sx,p[1]*sy]})}
+// line smoothing shared by the tracers: moving average (wraps on closed loops), then Douglas-Peucker
+function dpSimp(p,e){if(p.length<3)return p;var keep=new Uint8Array(p.length),st=[[0,p.length-1]],i;keep[0]=keep[p.length-1]=1;
+while(st.length){var q=st.pop(),a=q[0],b=q[1],dm=0,di=-1,ax=p[a][0],ay=p[a][1],bx=p[b][0]-ax,by=p[b][1]-ay,L=Math.hypot(bx,by);
+for(i=a+1;i<b;i++){var d=L<1e-9?Math.hypot(p[i][0]-ax,p[i][1]-ay):Math.abs((p[i][0]-ax)*by-(p[i][1]-ay)*bx)/L;if(d>dm){dm=d;di=i}}
+if(dm>e){keep[di]=1;st.push([a,di],[di,b])}}return p.filter(function(_,i){return keep[i]})}
+function smoothLine(p,win,tol){win=win||2;tol=tol||.12;var n=p.length;if(n<3)return p;var cl=Math.hypot(p[0][0]-p[n-1][0],p[0][1]-p[n-1][1])<1e-6,q=cl?p.slice(0,n-1):p,m=q.length,o=[],i,k;
+if(m<3)return p;for(i=0;i<m;i++){var x=0,y=0,c=0;for(k=-win;k<=win;k++){var j=i+k;if(cl)j=(j%m+m)%m;else if(j<0||j>=m)continue;x+=q[j][0];y+=q[j][1];c++}o.push([x/c,y/c])}
+if(!cl){o[0]=q[0];o[m-1]=q[m-1];return dpSimp(o,tol)}
+var h=m>>1,a1=dpSimp(o.slice(0,h+1),tol),a2=dpSimp(o.slice(h).concat([o[0]]),tol);return a1.concat(a2.slice(1))}
+// pixel-edge chain (grid vertices) -> smooth line in mm: take edge midpoints so steps become slopes, then smooth
+function edgeSmooth(ln,sx,sy){var n=ln.length,cl=n>2&&ln[0][0]===ln[n-1][0]&&ln[0][1]===ln[n-1][1],o=[],i;
+for(i=0;i<n-1;i++)o.push([(ln[i][0]+ln[i+1][0])/2*sx,(ln[i][1]+ln[i+1][1])/2*sy]);
+if(cl)o.push(o[0]);else{o.unshift([ln[0][0]*sx,ln[0][1]*sy]);o.push([ln[n-1][0]*sx,ln[n-1][1]*sy])}
+return smoothLine(o,2,Math.min(sx,sy)*.08)}
 function regions(nx,ny){var d=cells(nx,ny),N=nx*ny,K=8,cen=[],i,j,k,it,px=[],lab=new Uint8Array(N),idx=[];
 for(i=0;i<N;i++){px.push([d[i*4],d[i*4+1],d[i*4+2]]);idx.push(i)}
 idx.sort(function(a,b){return lum(px[a][0],px[a][1],px[a][2])-lum(px[b][0],px[b][1],px[b][2])});
@@ -486,7 +497,7 @@ for(i=0;i<N;i++){var bd=1e9,bk=0,p=px[i];for(k=0;k<K;k++){var dd2=(p[0]-cen[k][0
 for(k=0;k<K;k++)if(sm[k][3])cen[k]=[sm[k][0]/sm[k][3],sm[k][1]/sm[k][3],sm[k][2]/sm[k][3]]}
 var l2=new Uint8Array(N);
 for(j=0;j<ny;j++)for(i=0;i<nx;i++){var cnt={},best=lab[j*nx+i],bc=0,x,y,l;for(y=Math.max(0,j-1);y<=Math.min(ny-1,j+1);y++)for(x=Math.max(0,i-1);x<=Math.min(nx-1,i+1);x++){l=lab[y*nx+x];cnt[l]=(cnt[l]||0)+1}
-for(l in cnt)if(cnt[l]>bc||(cnt[l]===bc&&+l===lab[j*nx+i])){bc=cnt[l];best=+l}l2[j*nx+i]=best}
+var me=lab[j*nx+i];if(cnt[me]>1){l2[j*nx+i]=me;continue}for(l in cnt)if(cnt[l]>bc){bc=cnt[l];best=+l}l2[j*nx+i]=best}
 return{lab:l2,cen:cen}}
 function fill(J,lab,nx,ny,k,p,a){var th=PENS[p].a*Math.PI/180,dx=Math.cos(th),dy=Math.sin(th),vx=-dy,vy=dx,pw=PENS[p].w,s=Math.max(pw*.9,Math.min(pw*6,pw/a)),cw=AW/nx,ch=AH/ny,st=Math.min(cw,ch)*.5,R=Math.hypot(AW,AH)/2+2,mx=AW/2,my=AH/2,o,t,L=[];
 for(o=-R;o<=R;o+=s){var run=null,sg=[],x,y,ix,iy;
@@ -501,7 +512,7 @@ for(k=0;k<K;k++){if(!col)break;for(p=0;p<4;p++){if(!PENS[p].on)continue;var a=Ma
 var E=[];
 function addE(i0,j0,i1,j1,la,lb){E.push({o:LU[la]<=LU[lb]?la:lb,q:[[i0,j0],[i1,j1]]})}
 for(j=0;j<ny;j++)for(i=0;i<nx;i++){var l=lab[j*nx+i];if(i<nx-1&&lab[j*nx+i+1]!==l)addE(i+1,j,i+1,j+1,l,lab[j*nx+i+1]);if(j<ny-1&&lab[(j+1)*nx+i]!==l)addE(i,j+1,i+1,j+1,l,lab[(j+1)*nx+i])}
-function outl(es,pn){var L=[];chain(es.map(function(e){return{q:e.q}})).forEach(function(ln){var t=tidy(ln,g.cw,g.ch);if(t.length>1)L.push(t)});J[pn]=J[pn].concat(nn(L))}
+function outl(es,pn){var L=[];chain(es.map(function(e){return{q:e.q}})).forEach(function(ln){var t=edgeSmooth(ln,g.cw,g.ch);if(t.length>1)L.push(t)});J[pn]=J[pn].concat(nn(L))}
 if(!oc)outl(E,bk);
 else for(k=0;k<K;k++){var es=E.filter(function(e){return e.o===k});if(!es.length)continue;var dp=bk,m=0;for(p=0;p<4;p++)if(PENS[p].on&&V[k][p]>m){m=V[k][p];dp=p}outl(es,dp)}}
 function gen(){var J=[[],[],[],[]],n=det[kk()],g=grid(n),nx=g.nx,ny=g.ny,cs=g.cw,i,j,ii,p,o,v,cx,cy,a,d,bk=bpen();
