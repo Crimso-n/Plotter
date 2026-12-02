@@ -14,6 +14,16 @@ const reload = async page => { await page.reload(); await page.waitForTimeout(30
   const errs0 = errors.length; await reload(page);
   P = await page.evaluate(() => __t.PENS().map(p => p.n));
   check('pensBadStorage: broken storage falls back to defaults', JSON.stringify(P) === '["Cyan","Magenta","Yellow","Black"]' && errors.length === errs0, JSON.stringify(P) + ' ' + errors.slice(errs0).join(';'));
+  // Task 2: colour mixing from the loaded pens
+  const mx = (r, g, b) => page.evaluate(c => __t.mixFor(c[0], c[1], c[2]), [r, g, b]);
+  let a = await mx(20, 20, 20);
+  check('mixBlack: black comes from the black pen', a[3] >= .8 && a[0] + a[1] + a[2] < a[3], JSON.stringify(a));
+  a = await mx(242, 195, 24);
+  check('mixYellow: yellow comes from the yellow pen', a[2] > .7 && a[0] < .15 && a[1] < .15 && a[3] < .15, JSON.stringify(a));
+  a = await mx(255, 255, 255);
+  check('mixWhite: white needs no ink', a.every(v => v < .03), JSON.stringify(a));
+  a = await page.evaluate(() => { const L = __t.LIB(); L.push({ id: 'pb', n: 'Pencil', t: 'pencil', c: '#2a2a2a', w: .35, s: .4 }); for (let i = 0; i < 4; i++) __t.RACK()[i] = 'pb'; __t.penSync(); const r = __t.mixFor(0, 0, 0); L.pop(); __t.RACK().splice(0, 4, 'c', 'm', 'y', 'k'); __t.penSync(); return r });
+  check('mixWeak: pencils alone on black stay within 0..1', a.every(v => isFinite(v) && v >= 0 && v <= 1), JSON.stringify(a));
   await page.evaluate(() => localStorage.clear()); await reload(page);
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close(); finish();

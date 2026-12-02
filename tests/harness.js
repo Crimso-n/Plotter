@@ -5,7 +5,7 @@ const APP = path.join(__dirname, '..', 'app', 'Drawing-Robot.html');
 const TMP = path.join(__dirname, '.tmp');
 // Names the hook exposes. Later tasks append to this list, never rename.
 const HOOK = ['program', 'marlin', 'G:function(){return G}', 'MK', 'MC', 'go', 'setTheme:theme', 'board:function(){return{sc:sc,VX:VX,VY:VY,dpr:dpr,W:W,H:H}}', 'pause:function(){playing=false;icon()}', 'invalidate', 'sendToPlotter',
-  'PENS:function(){return PENS}', 'LIB:function(){return LIB}', 'RACK:function(){return RACK}', 'PTYPES', 'penSync', 'penSave'];
+  'PENS:function(){return PENS}', 'LIB:function(){return LIB}', 'RACK:function(){return RACK}', 'PTYPES', 'penSync', 'penSave', 'mixFor'];
 
 function buildCopy() {
   const s = fs.readFileSync(APP, 'utf8'), i = s.lastIndexOf('})();');
