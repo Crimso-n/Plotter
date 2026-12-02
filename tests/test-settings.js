@@ -7,7 +7,7 @@ const rowText = (page, label) => page.$$eval('#setl .srow', (rs, label) => { con
   await page.reload(); await page.waitForTimeout(3000);
   await openSet(page);
   const heads = await page.$$eval('#setl .gh', hs => hs.map(h => h.textContent.trim()));
-  check('settingsSections: five sections in order', JSON.stringify(heads) === JSON.stringify(['Appearance', 'Machine', 'Pen lift', 'Pen rack', 'Plotter']), JSON.stringify(heads));
+  check('settingsSections: six sections in order', JSON.stringify(heads) === JSON.stringify(['Appearance', 'Machine', 'Pen lift', 'Pen rack', 'Pens', 'Plotter']), JSON.stringify(heads));
   const r1 = await rowText(page, 'Steps per mm');
   check('stepsReadout: 80 steps/mm at defaults', !!r1 && r1.includes('80 steps/mm'), r1);
   await page.$$eval('#setl .srow', rs => { const r = rs.find(r => r.querySelector('.sl') && r.querySelector('.sl').textContent.trim() === 'Microsteps'); if (!r) return; [...r.querySelectorAll('button')].find(b => b.textContent.trim() === '32').click() });

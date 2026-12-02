@@ -112,7 +112,14 @@ input[type=range]{width:100%;accent-color:var(--accent);height:44px;margin:0}
 .prow:first-child{border-top:0}
 .prow .slot{font-size:12px;color:var(--pencil);font-variant-numeric:tabular-nums}
 .prow .swc{width:16px;height:16px;border-radius:50%}
-.prow b{font-weight:500;font-size:14px;display:block}.prow span{font-size:12px;color:var(--pencil)}
+.prow b{font-weight:500;font-size:14px;display:block}
+.prow select{display:block;max-width:100%;border:0;background:transparent;font-weight:500;font-size:14px;padding:2px 0;min-height:28px;cursor:pointer}
+.lpen{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.lpen .lr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lpen input[type=color]{width:44px;height:44px;border:1px solid var(--rule);border-radius:6px;padding:3px;background:var(--panel);cursor:pointer}
+.lpen .field{flex:1;min-width:0;width:auto}.lpen select.field{flex:0 0 auto;width:auto}
+.lpen .lbl{font-size:12px;color:var(--pencil)}.lpen .stp .num{min-width:64px}
+.addpen{margin-top:12px}.prow span{font-size:12px;color:var(--pencil)}
 .tg{width:52px;height:44px;border:0;background:none;position:relative;padding:0}
 .tg::before{content:"";position:absolute;left:4px;right:4px;top:11px;height:22px;border-radius:11px;background:var(--rule);transition:background .15s}
 .tg::after{content:"";position:absolute;left:7px;top:14px;width:16px;height:16px;border-radius:50%;background:var(--panel);transition:transform .15s}
@@ -278,7 +285,7 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <div class="sg" id="g-img">
 <div class="modes" id="modes">
 <button class="mc" data-m="contour"><svg viewBox="0 0 44 44"><path d="M4 30c8-14 14 4 22-8s10-6 14-12M4 38c10-12 16 2 24-8s8-4 12-10"/></svg><b>Contour</b><span>Outline lines</span></button>
-<button class="mc" data-m="pixel"><svg viewBox="0 0 44 44"><path d="M6 6h9v9H6zM18 6h9v9h-9zM30 6h9v9h-9zM6 18h9v9H6zM18 18h9v9h-9zM30 18h9v9h-9zM6 30h9v9H6zM18 30h9v9h-9zM30 30h9v9h-9z"/></svg><b>Pixel</b><span>CMYK hatched cells</span></button>
+<button class="mc" data-m="pixel"><svg viewBox="0 0 44 44"><path d="M6 6h9v9H6zM18 6h9v9h-9zM30 6h9v9h-9zM6 18h9v9H6zM18 18h9v9h-9zM30 18h9v9h-9zM6 30h9v9H6zM18 30h9v9h-9zM30 30h9v9h-9z"/></svg><b>Pixel</b><span>Hatched cells</span></button>
 <button class="mc" data-m="circles"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="17"/><circle cx="22" cy="22" r="11"/><circle cx="22" cy="22" r="5"/></svg><b>Circles</b><span>Size + thickness shade</span></button>
 </div>
 <div class="tgl" id="tCol">Ink<div class="seg"><button data-v="1" class="on">Color</button><button data-v="0">Single</button></div></div>
@@ -639,7 +646,9 @@ function fitBox(bx){var w=bx.clientWidth,h=bx.clientHeight,ar=AW/AH,cw=Math.min(
 function drawImport(){var bx=$("#inI"),f=fitBox(bx),w=f[0],h=f[1];if(w<20||h<20)return;if(src==="3d"&&MESH[m3]){lvPaint(cvI,MESH[m3],w,h,null,120);return}
 var d=Math.min(window.devicePixelRatio||1,2);cvI.style.width=w+"px";cvI.style.height=h+"px";cvI.width=Math.round(w*d);cvI.height=Math.round(h*d);var g=cvI.getContext("2d");g.imageSmoothingQuality="high";
 if(src==="img")drawSrc(g,SRC[img].c,cvI.width,cvI.height);else g.drawImage(curC(),0,0,cvI.width,cvI.height)}
-function plist(){var p=$("#plist");p.innerHTML="";PENS.forEach(function(q,i){var r=document.createElement("div");r.className="prow";r.innerHTML='<div class="slot">T'+(i+1)+'</div><i class="swc" style="background:'+q.c+'"></i><div><b>'+q.n+'</b><span>0.45 mm fineliner</span></div>';
+function plist(){var p=$("#plist");p.innerHTML="";PENS.forEach(function(q,i){var r=document.createElement("div");r.className="prow";r.innerHTML='<div class="slot">T'+(i+1)+'</div><i class="swc" style="background:'+q.c+'"></i><div><select aria-label="Pen in slot '+(i+1)+'"></select><span>'+PTYPES[q.t].n+' · '+q.w+' mm</span></div>';
+var se=r.querySelector("select");LIB.forEach(function(lp){var o=document.createElement("option");o.value=lp.id;o.textContent=lp.n;if(lp.id===q.id)o.selected=true;se.appendChild(o)});
+se.onchange=function(){RACK[i]=se.value;penSync();penSave();plist();pens();modeUI();toast("Rack updated. Slice again")};
 var t=document.createElement("button");t.className="tg"+(q.on?" on":"");t.setAttribute("aria-label","Use "+q.n);t.onclick=function(){if(q.on&&PENS.filter(function(z){return z.on}).length<2){toast("Keep at least one pen on");return}q.on=q.on?0:1;ON[i]=q.on;penSave();plist();pens();toast("Tool directory updated. Slice again")};r.appendChild(t);p.appendChild(r)})}
 function pens(){var p=$("#pens");p.innerHTML="";PENS.forEach(function(q,i){p.innerHTML+='<div class="pen'+(q.on?"":" off")+'" id="p'+i+'"><i style="background:'+q.c+'"></i>'+q.n+'</div>'})}
 function modeUI(){$$(".mc").forEach(function(b){b.classList.toggle("on",b.dataset.m===mode)});var k=kk(),r=$("#detail");r.min=DET[k][0];r.max=DET[k][1];r.value=det[k];
@@ -667,6 +676,19 @@ function setTrav(v){ST.trav=v?1:0;showTrav=!!v;$("#trav").classList.toggle("on",
 $("#trav").onclick=function(){setTrav(!showTrav)};
 function spdUI(){[].forEach.call($("#spd").children,function(x){x.classList.toggle("on",+x.dataset.s===speed)})}
 function mch(){save();if(STAT.sk!=null)xgrid();else mUI();setUI()}
+function penChanged(){penSync();penSave();plist();pens();modeUI()}
+function penCard(p,sp2){var d=document.createElement("div");d.className="lpen";
+d.innerHTML='<div class="lr"><input type="color" aria-label="Pen colour"><input type="text" class="field" aria-label="Pen name"><button class="icon-btn sm dg" aria-label="Delete pen"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button></div><div class="lr"><select class="field" aria-label="Pen type"></select></div><div class="lr"><span class="lbl">Width</span></div><div class="lr"><span class="lbl">Strength</span></div>';
+var ci=d.querySelector("input[type=color]"),ni=d.querySelector("input[type=text]"),ts=d.querySelector("select"),rows=d.querySelectorAll(".lr");
+ci.value=p.c;ci.oninput=ci.onchange=function(){p.c=ci.value;penChanged()};
+ni.value=p.n;ni.spellcheck=false;ni.onchange=function(){p.n=ni.value.trim()||p.n;ni.value=p.n;penChanged()};
+for(var t in PTYPES){var o=document.createElement("option");o.value=t;o.textContent=PTYPES[t].n;if(t===p.t)o.selected=true;ts.appendChild(o)}
+ts.onchange=function(){p.t=ts.value;p.w=PTYPES[p.t].w;p.s=PTYPES[p.t].s;penChanged();setUI()};
+function r2(v){return Math.round(v*100)/100}
+rows[2].appendChild(sp2(p.w," mm",.1,3,.05,function(v){p.w=r2(v);penChanged();setUI()}));
+rows[3].appendChild(sp2(p.s,"",.05,1,.05,function(v){p.s=r2(v);penChanged();setUI()}));
+d.querySelector(".dg").onclick=function(){if(RACK.indexOf(p.id)>=0){toast("Unload it from the rack first");return}if(LIB.length<2){toast("Keep at least one pen");return}LIB.splice(LIB.indexOf(p),1);penSave();setUI();toast("Pen deleted")};
+return d}
 function setUI(){var L=$("#setl");if(!L)return;L.innerHTML="";
 function hd(t){var h=document.createElement("div");h.className="gh";h.textContent=t;L.appendChild(h)}
 function row(t,el){if(el.tagName==="BUTTON"&&!el.textContent.trim())el.setAttribute("aria-label",t);var r=document.createElement("div");r.className="srow";var l=document.createElement("span");l.className="sl";l.textContent=t;r.appendChild(l);r.appendChild(el);L.appendChild(r)}
@@ -686,6 +708,8 @@ row("Acceleration",sp2(MC.acc," mm/s²",200,2000,100,function(v){MC.acc=v;mch()}
 hd("Pen lift");row("Pen up angle",sp2(MK.up,"°",0,180,5,mkSet("up")));row("Pen down angle",sp2(MK.dn,"°",0,180,5,mkSet("dn")));row("Servo wait",sp2(MK.wait," ms",50,1000,50,mkSet("wait")));
 hd("Pen rack");row("Distance from sheet",sp2(RK.dock," mm",5,60,1,function(v){RK.dock=v;rkChange()}));row("Slot spacing",sp2(RK.pitch," mm",25,60,1,function(v){RK.pitch=v;rkChange()}));
 row("Slide along L",sp2(MK.side," mm",-30,30,1,mkSet("side")));row("Swap speed",sp2(MK.swap," mm/s",5,50,5,mkSet("swap")));
+hd("Pens");LIB.forEach(function(p){L.appendChild(penCard(p,sp2))});
+var ab=document.createElement("button");ab.className="secondary addpen";ab.textContent="Add pen";ab.onclick=function(){LIB.push({id:"p"+Date.now().toString(36)+LIB.length,n:"New pen",t:"fine",c:"#26262b",w:.4,s:.95});penSave();setUI();toast("Pen added. Load it in a rack slot on the Style step")};L.appendChild(ab);
 hd("Plotter");var ip=document.createElement("input");ip.type="text";ip.className="field";ip.value=MK.host;ip.spellcheck=false;ip.setAttribute("autocapitalize","off");ip.setAttribute("aria-label","Plotter address");ip.onchange=function(){MK.host=ip.value.trim()||"esp3d.local";mkSave()};row("Address",ip);
 row("Export for Marlin",tg(MK.out,mkSet("out")));
 var rb=document.createElement("button");rb.className="secondary reset";rb.textContent="Reset to defaults";rb.onclick=function(){ST.auto=1;ST.spd=speed=1;ST.follow=1;MC.teeth=20;MC.micro=16;MC.feed=40;MC.acc=800;MK.up=90;MK.dn=30;MK.wait=150;MK.side=15;MK.swap=15;MK.trav=120;MK.out=1;MK.host="esp3d.local";mkSave();spdUI();setTrav(true);theme("light");mch();toast("Settings reset")};L.appendChild(rb)}
@@ -795,7 +819,7 @@ else if(tab==="rot")P.appendChild(sli("Rotate",0,360,1,sh.r,"°",function(v){sh.
 else if(tab==="wt")P.appendChild(sli("Weight",.45,3,.05,sh.w," mm",function(v){sh.w=v;ch()}));
 else{var r=document.createElement("div");r.className="crow";PENS.forEach(function(q,i){var b=document.createElement("button");b.className="dot";b.style.background=q.c;b.setAttribute("aria-label","Pure "+q.n);b.onclick=function(){sh.c=[0,0,0,0];sh.c[i]=100;ppUI();ch()};r.appendChild(b)});
 var sw=document.createElement("div");sw.className="sw";sw.style.background=mix(sh.c);r.appendChild(sw);P.appendChild(r);
-var gd=document.createElement("div");gd.className="cgrid";["C","M","Y","K"].forEach(function(l,i){gd.appendChild(sli(l,0,100,1,sh.c[i],"%",function(v){sh.c[i]=v;sw.style.background=mix(sh.c);ch()}))});P.appendChild(gd)}}
+var gd=document.createElement("div");gd.className="cgrid";PENS.forEach(function(q,i){gd.appendChild(sli(q.n.charAt(0)||"T"+(i+1),0,100,1,sh.c[i],"%",function(v){sh.c[i]=v;sw.style.background=mix(sh.c);ch()}))});P.appendChild(gd)}}
 function mkPS(){var m=Math.max(AW,AH),r=Math.round(m*.2),q=Math.round(m*.1);return{n:["Count",1,40,1,""],dx:["X",-r,r,.5," mm"],dy:["Y",-r,r,.5," mm"],dr:["Rot",-45,45,.5,"°"],ds:["Size",-q,q,.5," mm"],dw:["Wt",-1,1,.05," mm"],c0:["ΔC",-20,20,1,"%"],c1:["ΔM",-20,20,1,"%"],c2:["ΔY",-20,20,1,"%"],c3:["ΔK",-20,20,1,"%"]}}
 var PS=mkPS();
 function pget(sh,k){return k[0]==="c"?sh.p.dc[+k[1]]:sh.p[k]}
