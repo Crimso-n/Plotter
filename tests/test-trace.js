@@ -13,6 +13,15 @@ const PICS = {
   dot: g => { g.fillStyle = '#efefe9'; g.fillRect(0, 0, 960, 679); g.fillStyle = '#3a3a3a'; g.font = '18px sans-serif'; g.textBaseline = 'top'; g.fillText('10.2', 520, 400) },
   grain: g => { g.fillStyle = '#efefe9'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#3a3a3a'; g.lineWidth = 2; g.strokeRect(100, 100, 300, 250); g.fillStyle = '#3a3a3a'; g.font = '18px sans-serif'; g.textBaseline = 'top'; g.fillText('45', 520, 400);
     const id = g.getImageData(0, 0, 960, 679); let sd = 5; for (let i = 0; i < id.data.length; i += 4) { sd = (sd * 16807) % 2147483647; const n = (sd / 2147483647 - .5) * 28; id.data[i] += n; id.data[i + 1] += n; id.data[i + 2] += n } g.putImageData(id, 0, 0) },
+  notes: g => { const T = ['Toplotno sevanje je', 'valovanje, ki ga oddaja', 'vsako telo 0<a<1', 'E = A . T^4 [W]'];
+    g.fillStyle = '#3a2418'; g.fillRect(0, 0, 960, 679); const pg = g.createLinearGradient(0, 40, 0, 640); pg.addColorStop(0, '#ece2ee'); pg.addColorStop(1, '#c9bccb'); g.fillStyle = pg; g.fillRect(90, 30, 780, 620);
+    g.strokeStyle = '#a9b6d6'; g.lineWidth = 1.5; for (let y = 90; y < 640; y += 34) { g.beginPath(); g.moveTo(90, y); g.lineTo(870, y + 3); g.stroke() }
+    g.strokeStyle = '#d99'; g.beginPath(); g.moveTo(170, 30); g.lineTo(170, 650); g.stroke();
+    g.fillStyle = '#222'; [150, 340, 530].forEach(y => { g.beginPath(); g.arc(100, y, 12, 0, 7); g.fill() });
+    g.fillStyle = '#26262e'; g.font = 'italic 22px serif'; T.forEach((t, i) => g.fillText(t, 200, 120 + i * 102));
+    const id = g.getImageData(0, 0, 960, 679); let sd = 9; for (let i = 0; i < id.data.length; i += 4) { sd = (sd * 16807) % 2147483647; const n = (sd / 2147483647 - .5) * 20; id.data[i] += n; id.data[i + 1] += n; id.data[i + 2] += n } g.putImageData(id, 0, 0) },
+  notesClean: g => { const T = ['Toplotno sevanje je', 'valovanje, ki ga oddaja', 'vsako telo 0<a<1', 'E = A . T^4 [W]'];
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.fillStyle = '#26262e'; g.font = 'italic 22px serif'; T.forEach((t, i) => g.fillText(t, 200, 120 + i * 102)) },
   blueprint: g => { g.fillStyle = '#23408e'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(300, 330, 80, 0, 7); g.stroke(); g.beginPath(); g.moveTo(450, 150); g.lineTo(850, 550); g.stroke() },
 };
 async function slice(page, pic, mode, col, det) {
@@ -73,6 +82,17 @@ const outlines = J => J.flat().filter(pl => pl.length > 2);
   r = await slice(page, 'grain', 'line', 0);
   const gl = r.J.flat(), specks = gl.filter(pl => len(pl) < 1.5 && !inText(pl)).length;
   check('lineTextGrain: grainy paper (a phone photo) does not turn into specks', specks < 10 && gl.filter(inText).length >= 2, specks + ' specks, ' + gl.filter(inText).length + ' strokes in the text');
+  // Notes: a photo of handwritten notes on ruled paper
+  r = await slice(page, 'notes', 'notes', 0);
+  const nl = r.J.flat(), bb = pl => { const xs = pl.map(p => p[0]), ys = pl.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  check('notesRuled: printed ruled lines and the margin line are not drawn', nl.length > 0 && !nl.some(pl => { const b = bb(pl); return b[2] - b[0] > 80 || b[3] - b[1] > 80 }), nl.length + ' strokes; longest span ' + Math.round(Math.max(0, ...nl.map(pl => { const b = bb(pl); return Math.max(b[2] - b[0], b[3] - b[1]) }))) + ' mm');
+  const ref = (await slice(page, 'notesClean', 'notes', 0)).J.flat(), lN = nl.reduce((a, pl) => a + len(pl), 0), lR = ref.reduce((a, pl) => a + len(pl), 0);
+  check('notesText: the writing is all traced (same ink as the same text on clean paper)', lR > 100 && Math.abs(lN - lR) / lR < .25 && nl.length > ref.length * .6, Math.round(lN) + ' mm vs ' + Math.round(lR) + ' mm clean; ' + nl.length + ' vs ' + ref.length + ' strokes');
+  const all = nl.map(bb), ext = [Math.min(...all.map(b => b[0])), Math.min(...all.map(b => b[1])), Math.max(...all.map(b => b[2])), Math.max(...all.map(b => b[3]))];
+  const rx = [Math.min(...ref.map(bb).map(b => b[0])), Math.max(...ref.map(bb).map(b => b[2]))];
+  check('notesPage: the page is cropped and enlarged to the sheet (table, edges and binder holes left out)', (ext[2] - ext[0]) > (rx[1] - rx[0]) * 1.08 && r.ms < 6000, 'writing spans ' + Math.round(ext[2] - ext[0]) + ' mm (clean picture ' + Math.round(rx[1] - rx[0]) + ' mm), ' + Math.round(r.ms) + ' ms');
+  const ui = await page.evaluate(() => { __t.go('style'); document.querySelector('.mc[data-m="notes"]').click(); const v = e => getComputedStyle(document.querySelector(e)).display !== 'none'; return [v('#tPen'), !v('#tCol'), !v('#tFit'), /px grid/.test(document.querySelector('#detv').textContent)] });
+  check('notesUI: Notes mode shows the pen picker and hides colour and fit options', ui.every(Boolean), JSON.stringify(ui));
   const ph = await page.evaluate(() => { __t.setImg(0); __t.setStyle('line', 0); const J = __t.gen(); return J.flat().length });
   check('linePhoto: Line art on a photo still finishes', ph >= 0, '');
   check('no page errors', errors.length === 0, errors.join('; '));

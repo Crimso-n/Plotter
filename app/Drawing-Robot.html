@@ -289,6 +289,7 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <div class="modes" id="modes">
 <button class="mc" data-m="contour"><svg viewBox="0 0 44 44"><path d="M4 30c8-14 14 4 22-8s10-6 14-12M4 38c10-12 16 2 24-8s8-4 12-10"/></svg><b>Contour</b><span>Outline lines</span></button>
 <button class="mc" data-m="line"><svg viewBox="0 0 44 44"><path d="M6 34c6-18 12-24 18-24s6 10 2 14-10 2-8-4 10-8 20-6"/></svg><b>Line art</b><span>Each line drawn once</span></button>
+<button class="mc" data-m="notes"><svg viewBox="0 0 44 44"><path d="M8 12h28M8 22h28M8 32h28" opacity=".35"/><path d="M10 19c3-6 5-6 6 0s3 4 5-1 4-4 5 1M10 29c4-4 8-4 12 0"/></svg><b>Notes</b><span>Handwriting on lined paper</span></button>
 <button class="mc" data-m="pixel"><svg viewBox="0 0 44 44"><path d="M6 6h9v9H6zM18 6h9v9h-9zM30 6h9v9h-9zM6 18h9v9H6zM18 18h9v9h-9zM30 18h9v9h-9zM6 30h9v9H6zM18 30h9v9h-9zM30 30h9v9h-9z"/></svg><b>Pixel</b><span>Hatched cells</span></button>
 <button class="mc" data-m="circles"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="17"/><circle cx="22" cy="22" r="11"/><circle cx="22" cy="22" r="5"/></svg><b>Circles</b><span>Size + thickness shade</span></button>
 </div>
@@ -407,7 +408,7 @@ if(/^M30/.test(c)){P(false);o.push("M400","M84 ; motors off","; done");return}
 o.push(l)});return o}
 function outG(){return MK.out?marlin(G):G}
 function grid(n){var cw=AW/n,ny=Math.max(1,Math.round(AH/cw));return{nx:n,ny:ny,cw:cw,ch:AH/ny}}
-var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320],line:[150,1200]},det={contour:160,pixel:60,circles:80,cc:160,line:700},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
+var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320],line:[150,1200],notes:[800,3000]},det={notes:2000,contour:160,pixel:60,circles:80,cc:160,line:700},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
 var MC={teeth:20,pitch:2,spr:200,micro:16,rate:2000,feed:40,acc:800},ST={theme:"light",trav:1,auto:1,spd:1,follow:1};
 try{var sv=JSON.parse(localStorage.getItem("ps")||"{}");for(var q in sv){if(q in ST)ST[q]=sv[q];else if(q in MC)MC[q]=sv[q]}if(sv.psz)PAP.sz=sv.psz;PAP.port=!!sv.pport;if(sv.pturn)PAP.turn=sv.pturn;if(sv.rdock)RK.dock=sv.rdock;if(sv.rpitch)RK.pitch=sv.rpitch}catch(e){}
 setSheet();
@@ -539,6 +540,87 @@ C=(!p2&&(p3||p4))+(!p4&&(p5||p6))+(!p6&&(p7||p8))+(!p8&&(p9||p2));if(C!==1)conti
 var N1=(p9||p2)+(p3||p4)+(p5||p6)+(p7||p8),N2=(p2||p3)+(p4||p5)+(p6||p7)+(p8||p9),NN=Math.min(N1,N2);if(NN<2||NN>3)continue;
 var mm=pass===0?((p6||p7||!p9)&&p8):((p2||p3||!p5)&&p4);if(!mm)del.push(i)}
 if(del.length){ch=true;del.forEach(function(k){B[k]=0})}}}return B}
+// one ink blob (pixel list on a grid nx wide, bounding box x0..x1, y0..y1) -> centre lines in mm. A dot thins to almost nothing: it becomes a tiny tick.
+function blobLines(px,nx,x0,y0,x1,y1,cw,ch){var bw=x1-x0+1,bh=y1-y0+1,W2=bw+6,H2=bh+6,C=new Uint8Array(W2*H2);px.forEach(function(q){C[(((q/nx)|0)-y0+3)*W2+(q%nx-x0+3)]=1});
+var ox=(x0-3)*cw,oy=(y0-3)*ch,TL=chainPix(thinB(C,W2,H2,1),W2,H2,cw,ch,2*cw);
+if(!TL.length){var cx=(x0+x1+1)/2*cw,cy=(y0+y1+1)/2*ch,r=Math.max(.15,Math.min(bw,bh)*cw/4);return[[[cx-r,cy],[cx+r,cy]]]}
+return TL.map(function(pl){return pl.map(function(p){return[p[0]+ox,p[1]+oy]})})}
+// 8-connected blobs of B (nx by ny): calls f(pixels,x0,y0,x1,y1)
+function blobs(B,nx,ny,f){var N=nx*ny,Lb=new Uint8Array(N),st=new Int32Array(N),NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1],i,k,x,y;
+for(i=0;i<N;i++){if(!B[i]||Lb[i])continue;var sp=0,x0=1e9,y0=1e9,x1=-1,y1=-1,px=[];st[sp++]=i;Lb[i]=1;
+while(sp){var q=st[--sp];px.push(q);x=q%nx;y=(q/nx)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;for(k=0;k<8;k++){var j=q+NB[k];if(j>=0&&j<N&&B[j]&&!Lb[j]&&Math.abs(j%nx-x)<=1){Lb[j]=1;st[sp++]=j}}}
+if(f(px,x0,y0,x1,y1)===false)return}}
+function otsuV(H,N){var sum=0,sB=0,wB=0,best=0,thr=128,t;for(t=0;t<256;t++)sum+=t*H[t];for(t=0;t<256;t++){wB+=H[t];if(!wB)continue;var wF=N-wB;if(!wF)break;sB+=t*H[t];var mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;thr=t}}return thr}
+// remove long, nearly straight runs (printed ruled lines, the margin line) from B. Follows each run allowing 1-px steps and small gaps;
+// where a pen stroke crosses the line (ink thicker than the line), that column is kept.
+// The runs are found in D (faint ink too, where printed lines are unbroken) and removed from B; LM marks where they ran.
+function killRuns(B,D,nx,ny,horiz,minRun,t,gmax,LM){var V=new Uint8Array(nx*ny),a,b,A=horiz?nx:ny,Bn=horiz?ny:nx;function at(u,v){return horiz?v*nx+u:u*nx+v}
+for(b=1;b<Bn-1;b++)for(a=0;a<A;a++){var i0=at(a,b);if(!D[i0]||V[i0])continue;var path=[],u=a,v=b,gap=0;
+while(u<A&&gap<=gmax){var hit=-1;if(D[at(u,v)])hit=v;else if(v>0&&D[at(u,v-1)])hit=v-1;else if(v<Bn-1&&D[at(u,v+1)])hit=v+1;
+if(hit>=0){v=hit;gap=0;path.push([u,v]);V[at(u,v)]=1}else gap++;u++}
+if(path.length<minRun)continue;
+path.forEach(function(pt){for(var e=-t;e<=t;e++){var ve=pt[1]+e;if(ve>=0&&ve<Bn)LM[at(pt[0],ve)]=1}var u2=pt[0],lo=pt[1],hi=pt[1];while(lo>0&&B[at(u2,lo-1)]&&pt[1]-lo<3*t)lo--;while(hi<Bn-1&&B[at(u2,hi+1)]&&hi-pt[1]<3*t)hi++;
+if(hi-lo+1>2*t+1)return;for(var w=lo;w<=hi;w++)B[at(u2,w)]=0})}}
+// Printed ruled lines: find the page tilt from the row profile of D, take the strong rows as lines, follow each one as it bends,
+// then erase a thin band along it from B, except where a pen stroke crosses (ink thicker than the line). LM marks the bands.
+function ruledLines(D,B,nx,ny,M,LM){var x,y,i,k,T=new Uint8Array(nx*ny),sh=Math.ceil(nx*.07)+1,NP=ny+2*sh;
+// only thin horizontal bits can be printed lines (letters have tall strokes)
+for(x=0;x<nx;x++){y=0;while(y<ny){if(!D[y*nx+x]){y++;continue}var y0=y;while(y<ny&&D[y*nx+x])y++;if(y-y0<=5)for(k=y0;k<y;k++)T[k*nx+x]=1}}
+var wid=0;for(x=0;x<nx;x++)if(M[(ny>>1)*nx+x])wid++;var lim=Math.max(20,wid*.5*.18),done=[];
+// tilt changes down a photographed page (perspective), so find it in four bands
+for(var bd=0;bd<4;bd++){var ya=Math.floor(bd*ny/4),yb=Math.floor((bd+1)*ny/4),best=-1,ba=0,P=null,a;
+for(a=-4;a<=4.01;a+=.2){var ta=Math.tan(a*Math.PI/180),Q=new Float32Array(NP),sc=0;for(y=ya;y<yb;y++)for(x=0;x<nx;x+=2){i=y*nx+x;if(T[i])Q[Math.round(y-x*ta)+sh]++}
+for(i=0;i<NP;i++)sc+=Q[i]*Q[i];if(sc>best){best=sc;ba=a;P=Q}}
+var ta2=Math.tan(ba*Math.PI/180);
+for(i=2;i<NP-2;i++){if(!(P[i]>lim&&P[i]>=P[i-1]&&P[i]>=P[i+1]&&P[i]>=P[i-2]&&P[i]>=P[i+2]))continue;var r=i-sh;
+if(done.some(function(q){return Math.abs(q[0]-r)<3&&Math.abs(q[1]-ba)<.5}))continue;done.push([r,ba]);trace(r,ta2)}}
+function trace(r,ta2){var seg=Math.max(20,Math.round(nx/40)),off=0,C=new Float32Array(nx),thk=[],s0;
+for(s0=0;s0<nx;s0+=seg){var bo=off,bc=-1;for(var o=off-1;o<=off+1;o++){var c=0;for(x=s0;x<Math.min(nx,s0+seg);x++){var yc=Math.round(r+x*ta2+o);for(k=-1;k<=1;k++){y=yc+k;if(y>=0&&y<ny&&T[y*nx+x])c++}}if(c>bc){bc=c;bo=o}}
+off=bo;for(x=s0;x<Math.min(nx,s0+seg);x++)C[x]=r+x*ta2+off}
+for(x=0;x<nx;x+=3){var yc2=Math.round(C[x]),n2=0;for(k=-4;k<=4;k++){y=yc2+k;if(y>=0&&y<ny&&T[y*nx+x])n2++}if(n2)thk.push(n2)}if(!thk.length)return;
+thk.sort(function(u,v){return u-v});var t=Math.max(1,Math.ceil(thk[thk.length>>1]/2));
+for(x=0;x<nx;x++){var c0=Math.round(C[x]),lo=c0-t,hi=c0+t;if(lo<1||hi>ny-2)continue;for(y=lo-1;y<=hi+1;y++)LM[y*nx+x]=1;
+var a0=lo,b0=hi;while(a0>0&&B[(a0-1)*nx+x]&&lo-a0<4*t)a0--;while(b0<ny-1&&B[(b0+1)*nx+x]&&b0-hi<4*t)b0++;
+if((B[(lo-1)*nx+x]&&a0<lo-t)||(B[(hi+1)*nx+x]&&b0>hi+t))continue;for(y=lo-1;y<=hi+1;y++)B[y*nx+x]=0}}}
+// Notes: a photo of handwriting on ruled paper. Find the page, enlarge it to the sheet, keep only pen strokes, trace each once.
+function notesArt(n){var S=SRC[img].c,sw=S.width,sh=S.height,cwid=200,chei=Math.max(2,Math.round(cwid*sh/sw)),cv0=document.createElement("canvas");cv0.width=cwid;cv0.height=chei;
+var g0=cv0.getContext("2d");g0.imageSmoothingQuality="high";g0.drawImage(S,0,0,cwid,chei);var d0=g0.getImageData(0,0,cwid,chei).data,N0=cwid*chei,L0=new Uint8Array(N0),H0=new Uint32Array(256),i,x,y,k;
+for(i=0;i<N0;i++){L0[i]=Math.round(lum(d0[i*4],d0[i*4+1],d0[i*4+2])*255);H0[L0[i]]++}
+// 1. the page: the biggest bright area, with its holes (the writing) filled in and its edge shaved off
+var th=otsuV(H0,N0),P=new Uint8Array(N0),best=null,bn=0;for(i=0;i<N0;i++)P[i]=L0[i]>th?1:0;
+blobs(P,cwid,chei,function(px){if(px.length>bn){bn=px.length;best=px}});
+if(best&&bn>N0*.15){var Q=new Uint8Array(N0),O=new Uint8Array(N0),st=[];best.forEach(function(q){Q[q]=1});
+for(x=0;x<cwid;x++){st.push(x,(chei-1)*cwid+x)}for(y=0;y<chei;y++){st.push(y*cwid,y*cwid+cwid-1)}
+while(st.length){i=st.pop();if(O[i]||Q[i])continue;O[i]=1;x=i%cwid;if(x>0)st.push(i-1);if(x<cwid-1)st.push(i+1);if(i>=cwid)st.push(i-cwid);if(i<N0-cwid)st.push(i+cwid)}
+for(k=0;k<2;k++){var O2=O.slice();for(i=0;i<N0;i++){if(O2[i])continue;x=i%cwid;if((x>0&&O2[i-1])||(x<cwid-1&&O2[i+1])||(i>=cwid&&O2[i-cwid])||(i<N0-cwid&&O2[i+cwid]))O[i]=1}}
+for(i=0;i<N0;i++)P[i]=O[i]?0:1}else P.fill(1);
+var bx0=cwid,by0=chei,bx1=-1,by1=-1;for(i=0;i<N0;i++)if(P[i]){x=i%cwid;y=(i/cwid)|0;if(x<bx0)bx0=x;if(x>bx1)bx1=x;if(y<by0)by0=y;if(y>by1)by1=y}if(bx1<0)return[];
+// 2. draw just the page, as big as the sheet allows, on a fine grid
+var fx=sw/cwid,fy=sh/chei,pw=(bx1-bx0+1)*fx,ph=(by1-by0+1)*fy,sc2=Math.min(AW/pw,AH/ph),cw=AW/n,nx=Math.max(8,Math.round(pw*sc2/cw)),ny=Math.max(8,Math.round(ph*sc2/cw)),N=nx*ny;
+var c1=document.createElement("canvas");c1.width=nx;c1.height=ny;var g1=c1.getContext("2d");g1.imageSmoothingQuality="high";g1.drawImage(S,bx0*fx,by0*fy,pw,ph,0,0,nx,ny);
+var d=levels(g1.getImageData(0,0,nx,ny).data),L=new Float32Array(N),M=new Uint8Array(N);
+// darkness from the brightest channel: a light-blue printed line stays near paper white, dark (or dark blue) ink does not
+for(y=0;y<ny;y++)for(x=0;x<nx;x++){i=y*nx+x;L[i]=Math.max(d[i*4],d[i*4+1],d[i*4+2]);M[i]=P[Math.min(chei-1,by0+((y+.5)*(by1-by0+1)/ny)|0)*cwid+Math.min(cwid-1,bx0+((x+.5)*(bx1-bx0+1)/nx)|0)]}
+// 3. ink is what is clearly darker than the paper around it (handles shadows and uneven light)
+var R=Math.max(4,Math.round(nx/80)),SI=new Float64Array((nx+1)*(ny+1)),SC=new Float64Array((nx+1)*(ny+1)),BG=new Float32Array(N);
+for(y=0;y<ny;y++){var rs=0,rc=0;for(x=0;x<nx;x++){i=y*nx+x;if(M[i]){rs+=L[i];rc++}k=(y+1)*(nx+1)+x+1;SI[k]=SI[k-nx-1]+rs;SC[k]=SC[k-nx-1]+rc}}
+var dv=0,dn=0;for(y=0;y<ny;y++)for(x=0;x<nx;x++){i=y*nx+x;if(!M[i])continue;var xa=Math.max(0,x-R),xb=Math.min(nx,x+R+1),ya=Math.max(0,y-R),yb=Math.min(ny,y+R+1),W1=nx+1,
+cn=SC[yb*W1+xb]-SC[ya*W1+xb]-SC[yb*W1+xa]+SC[ya*W1+xa];BG[i]=cn?(SI[yb*W1+xb]-SI[ya*W1+xb]-SI[yb*W1+xa]+SI[ya*W1+xa])/cn:L[i];var r0=L[i]-BG[i];if(r0>0){dv+=r0*r0;dn++}}
+var sg=Math.sqrt(dv/Math.max(1,dn)),B=new Uint8Array(N),Wk=new Uint8Array(N);
+for(i=0;i<N;i++){if(!M[i])continue;var df=BG[i]-L[i];if(df>Math.max(4*sg,.28*BG[i]))B[i]=1;else if(df>Math.max(3*sg,.14*BG[i]))Wk[i]=1}
+// faint stroke edges count only next to a clearly dark stroke (so a faint ruled line touching a letter is not pulled in)
+for(k=0;k<2;k++){var B2=B.slice();for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;if(Wk[i]&&!B2[i]&&(B2[i-1]||B2[i+1]||B2[i-nx]||B2[i+nx]))B[i]=1}}
+var t=Math.max(2,Math.round(nx/400)),D=new Uint8Array(N),LM=new Uint8Array(N),gm=Math.max(3,Math.round(nx/150));for(i=0;i<N;i++)D[i]=B[i]||Wk[i];
+ruledLines(D,B,nx,ny,M,LM);killRuns(B,D,nx,ny,true,Math.round(nx*.3),t,gm,LM);killRuns(B,D,nx,ny,false,Math.round(ny*.3),t,gm,LM);
+// 4. each pen stroke: skip blobs touching the page edge, solid blobs (binder holes, blots) and specks
+var out=[],sp2=Math.max(2,Math.round(nx/700)),solid=Math.round(nx/60),ox=(AW-nx*cw)/2,oy=(AH-ny*cw)/2;
+blobs(B,nx,ny,function(px,x0,y0,x1,y1){var bw=x1-x0+1,bh=y1-y0+1;if(Math.max(bw,bh)<sp2||px.length<3)return;
+if(Math.min(bw,bh)>solid&&px.length>bw*bh*.55)return;
+// leftover pieces of a printed line: flat (or thin and tall) and lying on it
+var onL=0;px.forEach(function(q){onL+=LM[q]});if(onL>px.length*.7&&(bh<=2*t+2||bw<=2*t+2))return;
+for(var z=0;z<px.length;z++){var q=px[z],qx=q%nx;if(qx<1||qx>nx-2||q<nx||q>=N-nx||!M[q-1]||!M[q+1]||!M[q-nx]||!M[q+nx])return}
+blobLines(px,nx,x0,y0,x1,y1,cw,cw).forEach(function(pl){out.push(pl.map(function(p){return[p[0]+ox,p[1]+oy]}))})});
+return out}
 // character-sized blobs on a fine grid, each traced on its own; returns the lines and a coarse mask of where they are
 function textLines(n,g){var sw=SRC[img].c.width,nh=Math.min(3000,n*4,Math.round(sw*2));if(nh<n*1.5)return null;
 var h=grid(nh),nx=h.nx,ny=h.ny,B=inkMask(nx,ny,1.5/(AW/nh)),N=nx*ny,Lb=new Int32Array(N),st=new Int32Array(N),out=[],cnt=0,i,k,x,y,
@@ -548,12 +630,8 @@ while(sp){var q=st[--sp];px.push(q);x=q%nx;y=(q/nx)|0;if(x<x0)x0=x;if(x>x1)x1=x;
 // text-sized: short in one direction (letters, or a whole word when they touch), not a long thin line
 var bw=x1-x0+1,bh=y1-y0+1,mn=Math.min(bw,bh),mx=Math.max(bw,bh);if(mn>=big||mx>=big*4||mx<small||px.length<3||(mx>=big&&mn*h.cw<1.2))continue;
 if(out.length>4000)return null;
-var cw=bw+6,chh=bh+6,C=new Uint8Array(cw*chh);px.forEach(function(q){C[(((q/nx)|0)-y0+3)*cw+(q%nx-x0+3)]=1;
-var gx=Math.min(g.nx-1,Math.floor((q%nx+.5)*h.cw/g.cw)),gy=Math.min(g.ny-1,Math.floor((((q/nx)|0)+.5)*h.ch/g.ch));MK[gy*g.nx+gx]=1});
-var ox=(x0-3)*h.cw,oy=(y0-3)*h.ch,TL=chainPix(thinB(C,cw,chh,1),cw,chh,h.cw,h.ch,2*h.cw);
-// a dot (decimal point, degree sign) thins to almost nothing: draw it as a tiny tick at its centre
-if(!TL.length){var cx=(x0+x1+1)/2*h.cw,cy=(y0+y1+1)/2*h.ch,r=Math.max(.15,Math.min(bw,bh)*h.cw/4);TL=[[[cx-r,cy],[cx+r,cy]]];ox=oy=0}
-TL.forEach(function(pl){out.push(pl.map(function(p){return[p[0]+ox,p[1]+oy]}))})}
+px.forEach(function(q){var gx=Math.min(g.nx-1,Math.floor((q%nx+.5)*h.cw/g.cw)),gy=Math.min(g.ny-1,Math.floor((((q/nx)|0)+.5)*h.ch/g.ch));MK[gy*g.nx+gx]=1});
+blobLines(px,nx,x0,y0,x1,y1,h.cw,h.ch).forEach(function(pl){out.push(pl)})}
 // grow the mask by one coarse cell so the coarse trace of the same text is dropped
 var M2=MK.slice();for(y=0;y<g.ny;y++)for(x=0;x<g.nx;x++){if(!MK[y*g.nx+x])continue;for(var v=-1;v<=1;v++)for(var u=-1;u<=1;u++){var xx=x+u,yy=y+v;if(xx>=0&&yy>=0&&xx<g.nx&&yy<g.ny)M2[yy*g.nx+xx]=1}}
 return{L:out,M:M2}}
@@ -599,6 +677,7 @@ function gen(){var J=[[],[],[],[]],n=det[kk()],g=grid(n),nx=g.nx,ny=g.ny,cs=g.cw
 if(src==="3d")return gen3d();if(src==="map")return genMap();
 if(mode==="contour"){if(col){ccontour(J);return J}J[bk]=nn(contour(n));return J}
 if(mode==="line"){J[bk]=nn(lineArt(n));return J}
+if(mode==="notes"){J[bk]=nn(notesArt(n));return J}
 d=cells(nx,ny);
 for(j=0;j<ny;j++)for(ii=0;ii<nx;ii++){i=j%2?nx-1-ii:ii;o=(j*nx+i)*4;cx=(i+.5)*g.cw;cy=(j+.5)*g.ch;
 if(!col){a=Math.min(1,Math.pow(1-lum(d[o],d[o+1],d[o+2]),.9)*1.1);if(a>=.05)J[bk].push(mode==="pixel"?hatch(cx,cy,cs,PENS[bk].a,a,PENS[bk].w):spiral(cx,cy,cs,a,PENS[bk].w));continue}
@@ -759,8 +838,8 @@ se.onchange=function(){RACK[i]=se.value;penSync();penSave();plist();pens();modeU
 var t=document.createElement("button");t.className="tg"+(q.on?" on":"");t.setAttribute("aria-label","Use "+q.n);t.onclick=function(){if(q.on&&PENS.filter(function(z){return z.on}).length<2){toast("Keep at least one pen on");return}q.on=q.on?0:1;ON[i]=q.on;penSave();plist();pens();toast("Tool directory updated. Slice again")};r.appendChild(t);p.appendChild(r)})}
 function pens(){var p=$("#pens");p.innerHTML="";PENS.forEach(function(q,i){p.innerHTML+='<div class="pen'+(q.on?"":" off")+'" id="p'+i+'"><i style="background:'+q.c+'"></i>'+escH(q.n)+'</div>'})}
 function modeUI(){$$(".mc").forEach(function(b){b.classList.toggle("on",b.dataset.m===mode)});var k=kk(),r=$("#detail");r.min=DET[k][0];r.max=DET[k][1];r.value=det[k];
-$("#tOut").style.display=$("#tEdge").style.display=(mode==="contour"&&col)?"":"none";$$("#tEdge button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===EDG)});$("#tPen").style.display=col&&mode!=="line"?"none":"";$("#tCol").style.display=mode==="line"?"none":"";if(!PENS[sp].on)sp=bpen();var pk=$("#pk");pk.innerHTML="";PENS.forEach(function(q,i){if(!q.on)return;var bt=document.createElement("button");bt.style.background=q.c;bt.setAttribute("aria-label",q.n);bt.className=i===sp?"on":"";bt.onclick=function(){sp=i;modeUI()};pk.appendChild(bt)});$$("#tCol button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===col)});$$("#tOut button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===oc)});$$("#tFit button").forEach(function(b){b.classList.toggle("on",(+b.dataset.v===1)===FIT)});$("#tInk").style.display=col?"":"none";detv()}
-function detv(){var k=kk(),g=grid(det[k]);$("#detv").textContent=mode==="contour"||mode==="line"?g.nx+" × "+g.ny+" px grid":g.nx+" × "+g.ny+" cells"}
+$("#tOut").style.display=$("#tEdge").style.display=(mode==="contour"&&col)?"":"none";$$("#tEdge button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===EDG)});var one=mode==="line"||mode==="notes";$("#tPen").style.display=col&&!one?"none":"";$("#tCol").style.display=one?"none":"";$("#tFit").style.display=mode==="notes"?"none":"";if(!PENS[sp].on)sp=bpen();var pk=$("#pk");pk.innerHTML="";PENS.forEach(function(q,i){if(!q.on)return;var bt=document.createElement("button");bt.style.background=q.c;bt.setAttribute("aria-label",q.n);bt.className=i===sp?"on":"";bt.onclick=function(){sp=i;modeUI()};pk.appendChild(bt)});$$("#tCol button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===col)});$$("#tOut button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===oc)});$$("#tFit button").forEach(function(b){b.classList.toggle("on",(+b.dataset.v===1)===FIT)});$("#tInk").style.display=col?"":"none";detv()}
+function detv(){var k=kk(),g=grid(det[k]);$("#detv").textContent=mode==="contour"||mode==="line"||mode==="notes"?g.nx+" × "+g.ny+" px grid":g.nx+" × "+g.ny+" cells"}
 $$(".mc").forEach(function(b){b.onclick=function(){mode=b.dataset.m;modeUI()}});
 $("#detail").oninput=function(e){det[kk()]=+e.target.value;detv()};
 $("#tCol").onclick=function(e){var b=e.target.closest("button");if(!b)return;col=+b.dataset.v;modeUI()};

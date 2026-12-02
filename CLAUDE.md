@@ -57,6 +57,7 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 **Tracing:**
 - Colour Contour outlines go through `edgeSmooth`/`smoothLine`. With `EDG` on, `edgeLines()` adds faint edges in the darkest pen.
 - Line art (`mode "line"`, `lineArt()`): `inkMask` threshold, `thinB` Guo-Hall thinning, then `chainPix`. `textLines()` finds text-height blobs (letters, or whole words when blurred) on a grid up to 4× finer (≤ 2× the source pixels), thresholds them against the local paper tone, traces them without the 1-px growth, and draws dots as ticks; the coarse trace is cut out where text was found.
+- Notes (`mode "notes"`, `notesArt()`): finds the page (biggest bright blob, holes filled, edge shaved) on a 200-px copy, crops it and scales it to fill the sheet (ignores Fit/Fill), darkness = brightest channel (so light-blue ruled and red margin lines fade), ink = darker than the local paper mean, `ruledLines()` removes printed lines (tilt found per quarter of the page, lines followed through thin pixels, kept where a stroke crosses), `killRuns()` catches long leftovers, then each blob is traced by `blobLines()` (shared with `textLines()`). Blobs touching the page edge, solid blobs (binder holes) and line fragments are dropped.
 
 **Preview zoom:** `ZM`, `ZPX`, `ZPY` (canvas px). `X()`/`Y()` include them and `build()` redraws at the zoomed scale. Wheel, pinch, drag, double-click, and the `#zin`/`#zout`/`#zfit` buttons.
 
@@ -81,7 +82,7 @@ Every failure has its own user-facing message, and the tests assert those messag
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 107: export 6, shell 27, settings 9, send 21, pens 29, trace 15.
+- Run the tests after any app change. All must pass. Current total is 111: export 6, shell 27, settings 9, send 21, pens 29, trace 19.
   ```bash
   node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js
   ```

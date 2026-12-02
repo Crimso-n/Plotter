@@ -73,6 +73,7 @@ its typeface. Four steps run along the top:
 2. **Style**: choose a style, set contrast/ink/detail, pick which pen sits in each rack slot (T1–T4) and switch slots on or off, then **Slice**.
    - **Contour**: colour areas with smooth outlines. *Edge lines* (on by default) also draws faint edges, such as metal shafts, as single clean lines.
    - **Line art**: for sketches and technical drawings. Every dark line is drawn once, along its centre. Small text and numbers are found and traced on a finer grid, so they survive at low detail.
+   - **Notes**: for a photo of handwritten notes. It finds the page and fills the sheet with it, ignores the table, binder holes, shadows and the printed ruled/margin lines, and traces every pen stroke once. Best with dark pen; set the paper to portrait for a portrait page.
    - **Pixel** and **Circles**: hatched cells and spirals.
    Colours are mixed from the pens actually loaded, so dark areas use your darkest pen and a red or brown pen mixes correctly.
    Hatch spacing follows each pen's width.
