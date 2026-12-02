@@ -285,6 +285,7 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <div class="sg" id="g-img">
 <div class="modes" id="modes">
 <button class="mc" data-m="contour"><svg viewBox="0 0 44 44"><path d="M4 30c8-14 14 4 22-8s10-6 14-12M4 38c10-12 16 2 24-8s8-4 12-10"/></svg><b>Contour</b><span>Outline lines</span></button>
+<button class="mc" data-m="line"><svg viewBox="0 0 44 44"><path d="M6 34c6-18 12-24 18-24s6 10 2 14-10 2-8-4 10-8 20-6"/></svg><b>Line art</b><span>Each line drawn once</span></button>
 <button class="mc" data-m="pixel"><svg viewBox="0 0 44 44"><path d="M6 6h9v9H6zM18 6h9v9h-9zM30 6h9v9h-9zM6 18h9v9H6zM18 18h9v9h-9zM30 18h9v9h-9zM6 30h9v9H6zM18 30h9v9h-9zM30 30h9v9h-9z"/></svg><b>Pixel</b><span>Hatched cells</span></button>
 <button class="mc" data-m="circles"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="17"/><circle cx="22" cy="22" r="11"/><circle cx="22" cy="22" r="5"/></svg><b>Circles</b><span>Size + thickness shade</span></button>
 </div>
@@ -408,7 +409,7 @@ if(/^M30/.test(c)){P(false);o.push("M400","M84 ; motors off","; done");return}
 o.push(l)});return o}
 function outG(){return MK.out?marlin(G):G}
 function grid(n){var cw=AW/n,ny=Math.max(1,Math.round(AH/cw));return{nx:n,ny:ny,cw:cw,ch:AH/ny}}
-var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320]},det={contour:160,pixel:60,circles:80,cc:160},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
+var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320],line:[150,900]},det={contour:160,pixel:60,circles:80,cc:160,line:500},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
 var MC={teeth:20,pitch:2,spr:200,micro:16,rate:2000,feed:40,acc:800},ST={theme:"light",trav:1,auto:1,spd:1,follow:1};
 try{var sv=JSON.parse(localStorage.getItem("ps")||"{}");for(var q in sv){if(q in ST)ST[q]=sv[q];else if(q in MC)MC[q]=sv[q]}if(sv.psz)PAP.sz=sv.psz;PAP.port=!!sv.pport;if(sv.pturn)PAP.turn=sv.pturn;if(sv.rdock)RK.dock=sv.rdock;if(sv.rpitch)RK.pitch=sv.rpitch}catch(e){}
 setSheet();
@@ -497,15 +498,29 @@ gx=c+2*r+h-a-2*l-e,gy=e+2*f+h-a-2*b-c,m=Math.hypot(gx,gy);Mg[i]=m;if(m>mx)mx=m;v
 if(mx<1e-6)return[];var hi=.12*mx,lo=.05*mx,OF=[[1,0],[1,1],[0,1],[-1,1]],st=[];
 for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;var m2=Mg[i];if(m2<lo)continue;var o=OF[Dr[i]],p1=Mg[i+o[1]*nx+o[0]],p2=Mg[i-o[1]*nx-o[0]];if(m2>=p1&&m2>=p2){E[i]=m2>=hi?2:1;if(m2>=hi)st.push(i)}}
 var K=new Uint8Array(N),NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1];while(st.length){i=st.pop();if(K[i])continue;K[i]=1;NB.forEach(function(q){var j=i+q;if(E[j]&&!K[j])st.push(j)})}
-function nbs(i){var o=[];NB.forEach(function(q){var j=i+q;if(K[j])o.push(j)});return o}
-var U=new Uint8Array(N),out=[];
+return chainPix(K,nx,ny,g.cw,g.ch,2,skip)}
+// 1-px wide pixel paths -> smooth polylines in mm. Walks keep going as straight as they can through junctions.
+function chainPix(K,nx,ny,cw,ch,minLen,skip){var N=nx*ny,NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1],U=new Uint8Array(N),out=[],i;
+function nbs(i){var o=[],x=i%nx;NB.forEach(function(q){var j=i+q;if(j<0||j>=N||Math.abs(j%nx-x)>1)return;if(K[j])o.push(j)});return o}
 function walk(s0){var ln=[s0],cur=s0;U[s0]=1;for(;;){var nx2=nbs(cur).filter(function(j){return!U[j]});if(!nx2.length)break;
 var pv=ln.length>1?ln[ln.length-2]:-1,best=nx2[0];if(pv>=0){var dx0=cur%nx-pv%nx,dy0=((cur/nx)|0)-((pv/nx)|0),bs=-9;nx2.forEach(function(j){var s2=(j%nx-cur%nx)*dx0+(((j/nx)|0)-((cur/nx)|0))*dy0;if(s2>bs){bs=s2;best=j}})}
-U[best]=1;ln.push(best);cur=best}return ln}
+U[best]=1;ln.push(best);cur=best}
+if(ln.length>2){var f=nbs(s0).filter(function(j){return j===cur});if(f.length)ln.push(s0)}return ln}
 for(i=0;i<N;i++)if(K[i]&&!U[i]&&nbs(i).length===1)out.push(walk(i));
 for(i=0;i<N;i++)if(K[i]&&!U[i])out.push(walk(i));
-var res=[];out.forEach(function(ln){if(ln.length<3)return;var pl=ln.map(function(j){return[(j%nx+.5)*g.cw,(((j/nx)|0)+.5)*g.ch]}),sm=smoothLine(pl,2,g.cw*.3),len=0,k;
-for(k=1;k<sm.length;k++)len+=Math.hypot(sm[k][0]-sm[k-1][0],sm[k][1]-sm[k-1][1]);if(len<2)return;if(skip&&skip(sm))return;res.push(sm)});return res}
+var res=[];out.forEach(function(ln){if(ln.length<3)return;var pl=ln.map(function(j){return[(j%nx+.5)*cw,(((j/nx)|0)+.5)*ch]}),sm=smoothLine(pl,2,cw*.3),len=0,k;
+for(k=1;k<sm.length;k++)len+=Math.hypot(sm[k][0]-sm[k-1][0],sm[k][1]-sm[k-1][1]);if(len<minLen)return;if(skip&&skip(sm))return;res.push(sm)});return res}
+// Line art: dark strokes -> Otsu threshold -> Zhang-Suen thinning -> one line along each stroke's centre
+function lineArt(n){var g=grid(n),nx=g.nx,ny=g.ny,d=cells(nx,ny),N=nx*ny,B=new Uint8Array(N),H=new Uint32Array(256),i,t,x,y,Lm=new Uint8Array(N);
+for(i=0;i<N;i++){Lm[i]=Math.round(lum(d[i*4],d[i*4+1],d[i*4+2])*255);H[Lm[i]]++}
+var sum=0,sB=0,wB=0,best=0,thr=128;for(t=0;t<256;t++)sum+=t*H[t];for(t=0;t<256;t++){wB+=H[t];if(!wB)continue;var wF=N-wB;if(!wF)break;sB+=t*H[t];var mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;thr=t}}
+for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;B[i]=Lm[i]<=thr?1:0}
+var ch=true,del=[];while(ch){ch=false;for(var pass=0;pass<2;pass++){del.length=0;
+for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;if(!B[i])continue;var p2=B[i-nx],p3=B[i-nx+1],p4=B[i+1],p5=B[i+nx+1],p6=B[i+nx],p7=B[i+nx-1],p8=B[i-1],p9=B[i-nx-1],
+bn=p2+p3+p4+p5+p6+p7+p8+p9;if(bn<2||bn>6)continue;var an=(!p2&&p3)+(!p3&&p4)+(!p4&&p5)+(!p5&&p6)+(!p6&&p7)+(!p7&&p8)+(!p8&&p9)+(!p9&&p2);if(an!==1)continue;
+if(pass===0?(p2*p4*p6===0&&p4*p6*p8===0):(p2*p4*p8===0&&p2*p6*p8===0))del.push(i)}
+if(del.length){ch=true;del.forEach(function(k){B[k]=0})}}}
+return chainPix(B,nx,ny,g.cw,g.ch,1.5)}
 // spatial index of drawn lines, so edge lines that sit on an outline already drawn are skipped
 function nearIdx(L,r){var H={},i,k;function put(x,y){var key=Math.floor(x/r)+"_"+Math.floor(y/r);(H[key]=H[key]||[]).push([x,y])}
 L.forEach(function(pl){for(i=1;i<pl.length;i++){var a=pl[i-1],b=pl[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(r/2)));for(k=0;k<=n;k++)put(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n)}});
@@ -542,6 +557,7 @@ if(EDG){var near=nearIdx(OUT,.8),ep=darkPen(),EL=edgeLines(Math.min(900,Math.rou
 function gen(){var J=[[],[],[],[]],n=det[kk()],g=grid(n),nx=g.nx,ny=g.ny,cs=g.cw,i,j,ii,p,o,v,cx,cy,a,d,bk=bpen();
 if(src==="3d")return gen3d();if(src==="map")return genMap();
 if(mode==="contour"){if(col){ccontour(J);return J}J[bk]=nn(contour(n));return J}
+if(mode==="line"){J[bk]=nn(lineArt(n));return J}
 d=cells(nx,ny);
 for(j=0;j<ny;j++)for(ii=0;ii<nx;ii++){i=j%2?nx-1-ii:ii;o=(j*nx+i)*4;cx=(i+.5)*g.cw;cy=(j+.5)*g.ch;
 if(!col){a=Math.min(1,Math.pow(1-lum(d[o],d[o+1],d[o+2]),.9)*1.1);if(a>=.05)J[bk].push(mode==="pixel"?hatch(cx,cy,cs,PENS[bk].a,a,PENS[bk].w):spiral(cx,cy,cs,a,PENS[bk].w));continue}
@@ -687,8 +703,8 @@ se.onchange=function(){RACK[i]=se.value;penSync();penSave();plist();pens();modeU
 var t=document.createElement("button");t.className="tg"+(q.on?" on":"");t.setAttribute("aria-label","Use "+q.n);t.onclick=function(){if(q.on&&PENS.filter(function(z){return z.on}).length<2){toast("Keep at least one pen on");return}q.on=q.on?0:1;ON[i]=q.on;penSave();plist();pens();toast("Tool directory updated. Slice again")};r.appendChild(t);p.appendChild(r)})}
 function pens(){var p=$("#pens");p.innerHTML="";PENS.forEach(function(q,i){p.innerHTML+='<div class="pen'+(q.on?"":" off")+'" id="p'+i+'"><i style="background:'+q.c+'"></i>'+q.n+'</div>'})}
 function modeUI(){$$(".mc").forEach(function(b){b.classList.toggle("on",b.dataset.m===mode)});var k=kk(),r=$("#detail");r.min=DET[k][0];r.max=DET[k][1];r.value=det[k];
-$("#tOut").style.display=$("#tEdge").style.display=(mode==="contour"&&col)?"":"none";$$("#tEdge button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===EDG)});$("#tPen").style.display=col?"none":"";if(!PENS[sp].on)sp=bpen();var pk=$("#pk");pk.innerHTML="";PENS.forEach(function(q,i){if(!q.on)return;var bt=document.createElement("button");bt.style.background=q.c;bt.setAttribute("aria-label",q.n);bt.className=i===sp?"on":"";bt.onclick=function(){sp=i;modeUI()};pk.appendChild(bt)});$$("#tCol button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===col)});$$("#tOut button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===oc)});$$("#tFit button").forEach(function(b){b.classList.toggle("on",(+b.dataset.v===1)===FIT)});$("#tInk").style.display=col?"":"none";detv()}
-function detv(){var k=kk(),g=grid(det[k]);$("#detv").textContent=mode==="contour"?g.nx+" × "+g.ny+" px grid":g.nx+" × "+g.ny+" cells"}
+$("#tOut").style.display=$("#tEdge").style.display=(mode==="contour"&&col)?"":"none";$$("#tEdge button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===EDG)});$("#tPen").style.display=col&&mode!=="line"?"none":"";$("#tCol").style.display=mode==="line"?"none":"";if(!PENS[sp].on)sp=bpen();var pk=$("#pk");pk.innerHTML="";PENS.forEach(function(q,i){if(!q.on)return;var bt=document.createElement("button");bt.style.background=q.c;bt.setAttribute("aria-label",q.n);bt.className=i===sp?"on":"";bt.onclick=function(){sp=i;modeUI()};pk.appendChild(bt)});$$("#tCol button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===col)});$$("#tOut button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===oc)});$$("#tFit button").forEach(function(b){b.classList.toggle("on",(+b.dataset.v===1)===FIT)});$("#tInk").style.display=col?"":"none";detv()}
+function detv(){var k=kk(),g=grid(det[k]);$("#detv").textContent=mode==="contour"||mode==="line"?g.nx+" × "+g.ny+" px grid":g.nx+" × "+g.ny+" cells"}
 $$(".mc").forEach(function(b){b.onclick=function(){mode=b.dataset.m;modeUI()}});
 $("#detail").oninput=function(e){det[kk()]=+e.target.value;detv()};
 $("#tCol").onclick=function(e){var b=e.target.closest("button");if(!b)return;col=+b.dataset.v;modeUI()};
