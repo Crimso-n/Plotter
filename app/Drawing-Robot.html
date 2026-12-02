@@ -339,7 +339,17 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <script>
 (function(){
 var $=function(s){return document.querySelector(s)},$$=function(s){return document.querySelectorAll(s)};
-var PENS=[{c:"#12a8c9",n:"Cyan",a:15,on:1,ox:-.14,oy:-.14},{c:"#d6338a",n:"Magenta",a:75,on:1,ox:.14,oy:-.1},{c:"#f2c318",n:"Yellow",a:0,on:1,ox:0,oy:.14},{c:"#26262b",n:"Black",a:45,on:1,ox:.1,oy:.12}];
+// pens: a library of real pens (type preset + free colour); the rack holds 4 of them
+var PTYPES={fine:{n:"Fineliner",w:.4,s:.95,tex:"solid"},ball:{n:"Ballpoint",w:.5,s:.75,tex:"grain"},marker:{n:"Marker",w:1,s:.85,tex:"solid"},pencil:{n:"Pencil",w:.35,s:.4,tex:"grain"},cpencil:{n:"Coloured pencil",w:.5,s:.55,tex:"grain"},crayon:{n:"Crayon",w:1.2,s:.65,tex:"wax"}};
+var SLOT=[{a:15,ox:-.14,oy:-.14},{a:75,ox:.14,oy:-.1},{a:0,ox:0,oy:.14},{a:45,ox:.1,oy:.12}],MIXC={};
+function defLib(){return[["c","Cyan","#12a8c9"],["m","Magenta","#d6338a"],["y","Yellow","#f2c318"],["k","Black","#26262b"]].map(function(q){return{id:q[0],n:q[1],t:"fine",c:q[2],w:.4,s:.95}})}
+var LIB=defLib(),RACK=["c","m","y","k"],ON=[1,1,1,1],PENS=[];
+function okPen(p){return p&&typeof p.id==="string"&&typeof p.n==="string"&&PTYPES[p.t]&&/^#[0-9a-f]{6}$/i.test(p.c)&&p.w>0&&p.s>0&&p.s<=1}
+try{var pz=JSON.parse(localStorage.getItem("pens")||"null");if(pz&&Array.isArray(pz.lib)&&pz.lib.length&&pz.lib.every(okPen)&&Array.isArray(pz.rack)&&pz.rack.length===4){LIB=pz.lib;RACK=pz.rack;if(Array.isArray(pz.on)&&pz.on.length===4&&pz.on.some(Boolean))ON=pz.on}}catch(e){}
+function penById(id){for(var i=0;i<LIB.length;i++)if(LIB[i].id===id)return LIB[i];return LIB[0]}
+function penSync(){PENS.length=0;RACK.forEach(function(id,i){var p=penById(id),q=SLOT[i];RACK[i]=p.id;PENS.push({id:p.id,c:p.c,n:p.n,t:p.t,w:p.w,s:p.s,a:q.a,ox:q.ox,oy:q.oy,on:ON[i]})});MIXC={}}
+function penSave(){try{localStorage.setItem("pens",JSON.stringify({lib:LIB,rack:RACK,on:ON}))}catch(e){}}
+penSync();
 var ORDER=[2,1,0,3],TRAV="rgba(150,128,110,.95)",RAIL="rgba(150,128,110,.35)";
 var RATE={draw:24,travel:80,park:17,pick:17,end:17};
 var BW=420,BH=297,VX=-74,VY=-18,VW=BW+86,VH=BH+30,PW=.45,LH=21,RK={dock:12,pitch:35},GN=120;
@@ -610,7 +620,7 @@ function drawImport(){var bx=$("#inI"),f=fitBox(bx),w=f[0],h=f[1];if(w<20||h<20)
 var d=Math.min(window.devicePixelRatio||1,2);cvI.style.width=w+"px";cvI.style.height=h+"px";cvI.width=Math.round(w*d);cvI.height=Math.round(h*d);var g=cvI.getContext("2d");g.imageSmoothingQuality="high";
 if(src==="img")drawSrc(g,SRC[img].c,cvI.width,cvI.height);else g.drawImage(curC(),0,0,cvI.width,cvI.height)}
 function plist(){var p=$("#plist");p.innerHTML="";PENS.forEach(function(q,i){var r=document.createElement("div");r.className="prow";r.innerHTML='<div class="slot">T'+(i+1)+'</div><i class="swc" style="background:'+q.c+'"></i><div><b>'+q.n+'</b><span>0.45 mm fineliner</span></div>';
-var t=document.createElement("button");t.className="tg"+(q.on?" on":"");t.setAttribute("aria-label","Use "+q.n);t.onclick=function(){if(q.on&&PENS.filter(function(z){return z.on}).length<2){toast("Keep at least one pen on");return}q.on=q.on?0:1;plist();pens();toast("Tool directory updated. Slice again")};r.appendChild(t);p.appendChild(r)})}
+var t=document.createElement("button");t.className="tg"+(q.on?" on":"");t.setAttribute("aria-label","Use "+q.n);t.onclick=function(){if(q.on&&PENS.filter(function(z){return z.on}).length<2){toast("Keep at least one pen on");return}q.on=q.on?0:1;ON[i]=q.on;penSave();plist();pens();toast("Tool directory updated. Slice again")};r.appendChild(t);p.appendChild(r)})}
 function pens(){var p=$("#pens");p.innerHTML="";PENS.forEach(function(q,i){p.innerHTML+='<div class="pen'+(q.on?"":" off")+'" id="p'+i+'"><i style="background:'+q.c+'"></i>'+q.n+'</div>'})}
 function modeUI(){$$(".mc").forEach(function(b){b.classList.toggle("on",b.dataset.m===mode)});var k=kk(),r=$("#detail");r.min=DET[k][0];r.max=DET[k][1];r.value=det[k];
 $("#tOut").style.display=(mode==="contour"&&col)?"":"none";$("#tPen").style.display=col?"none":"";if(!PENS[sp].on)sp=bpen();var pk=$("#pk");pk.innerHTML="";PENS.forEach(function(q,i){if(!q.on)return;var bt=document.createElement("button");bt.style.background=q.c;bt.setAttribute("aria-label",q.n);bt.className=i===sp?"on":"";bt.onclick=function(){sp=i;modeUI()};pk.appendChild(bt)});$$("#tCol button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===col)});$$("#tOut button").forEach(function(b){b.classList.toggle("on",+b.dataset.v===oc)});$$("#tFit button").forEach(function(b){b.classList.toggle("on",(+b.dataset.v===1)===FIT)});$("#tInk").style.display=col?"":"none";detv()}
