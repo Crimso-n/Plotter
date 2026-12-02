@@ -126,6 +126,8 @@ input[type=range]{width:100%;accent-color:var(--accent);height:44px;margin:0}
 .tg.on::before{background:var(--accent)}.tg.on::after{transform:translateX(22px)}
 
 /* preview */
+.zbar{position:absolute;right:12px;bottom:12px;display:flex;background:var(--panel);border:1px solid var(--rule);border-radius:8px;overflow:hidden;z-index:2}
+.zbar button{min-width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:600 15px/1 inherit;cursor:pointer}.zbar button+button{border-left:1px solid var(--rule)}.zbar button:disabled{color:var(--pencil);cursor:default}.zbar button:hover:not(:disabled){background:var(--soft)}
 .controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.controls .seg{flex:1 1 100%}
 .play{flex:none;width:48px;height:48px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center}
 .play svg{fill:currentColor;stroke:none}
@@ -248,7 +250,8 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <div class="mat">
 <div class="view" id="vIn"><div class="in" id="inI"><canvas class="cvi" id="cvI"></canvas></div></div>
 <div class="view" id="stageD"><div class="in" id="inD"><canvas id="cvD" style="display:block;touch-action:none"></canvas></div></div>
-<div class="view stage" id="stage"><div class="in" id="in"><canvas id="cv" style="display:block"></canvas></div></div>
+<div class="view stage" id="stage"><div class="in" id="in"><canvas id="cv" style="display:block;touch-action:none"></canvas></div>
+<div class="zbar" role="group" aria-label="Zoom"><button id="zout" aria-label="Zoom out">&minus;</button><button id="zfit" aria-label="Show the whole sheet" disabled>Fit</button><button id="zin" aria-label="Zoom in">+</button></div></div>
 </div>
 <p class="cap" id="sub" aria-live="polite"></p>
 </section>
@@ -349,7 +352,7 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 (function(){
 var $=function(s){return document.querySelector(s)},$$=function(s){return document.querySelectorAll(s)};
 // pens: a library of real pens (type preset + free colour); the rack holds 4 of them
-var PTYPES={fine:{n:"Fineliner",w:.4,s:.95,tex:"solid"},ball:{n:"Ballpoint",w:.5,s:.75,tex:"grain"},marker:{n:"Marker",w:1,s:.85,tex:"solid"},pencil:{n:"Pencil",w:.35,s:.4,tex:"grain"},cpencil:{n:"Coloured pencil",w:.5,s:.55,tex:"grain"},crayon:{n:"Crayon",w:1.2,s:.65,tex:"wax"}};
+var PTYPES={fine:{n:"Fineliner",w:.4,s:.95},ball:{n:"Ballpoint",w:.5,s:.75},marker:{n:"Marker",w:1,s:.85},pencil:{n:"Pencil",w:.35,s:.4},cpencil:{n:"Coloured pencil",w:.5,s:.55},crayon:{n:"Crayon",w:1.2,s:.65}};
 var SLOT=[{a:15,ox:-.14,oy:-.14},{a:75,ox:.14,oy:-.1},{a:0,ox:0,oy:.14},{a:45,ox:.1,oy:.12}],MIXC={};
 function defLib(){return[["c","Cyan","#12a8c9"],["m","Magenta","#d6338a"],["y","Yellow","#f2c318"],["k","Black","#26262b"]].map(function(q){return{id:q[0],n:q[1],t:"fine",c:q[2],w:.4,s:.95}})}
 var LIB=defLib(),RACK=["c","m","y","k"],ON=[1,1,1,1],PENS=[];
@@ -363,14 +366,8 @@ penSync();
 // how much of each loaded pen to lay down for a colour: subtractive (log-density) model, coverage 0..1 per slot.
 // The darkest loaded pen at full coverage counts as black, and a small cost on total ink makes one dark pen beat a stack.
 function hexRgb(h){return[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255]}
-// what a pen looks like in the preview: real width, strength as opacity, texture from its type
-function penLook(i){var p=PENS[i],t=PTYPES[p.t]||PTYPES.fine;return{lw:p.w,alpha:p.t==="marker"?.8:p.s*.95,tex:t.tex}}
-var TEXC={};
-function texPat(i,c){var p=PENS[i],lk=penLook(i),key=p.c+lk.tex;if(TEXC[key])return TEXC[key];
-var wax=lk.tex==="wax",n=wax?48:32,b=wax?4:2,gap=wax?.45:.35,cv=document.createElement("canvas");cv.width=cv.height=n;
-var g=cv.getContext("2d"),id=g.createImageData(n,n),rgb=hexRgb(p.c),sd=7,x,y,u,v;function rnd(){sd=(sd*16807)%2147483647;return sd/2147483647}
-for(y=0;y<n;y+=b)for(x=0;x<n;x+=b){var al=rnd()<gap?0:170+rnd()*85;for(v=y;v<y+b;v++)for(u=x;u<x+b;u++){var o=(v*n+u)*4;id.data[o]=rgb[0]*255;id.data[o+1]=rgb[1]*255;id.data[o+2]=rgb[2]*255;id.data[o+3]=al}}
-g.putImageData(id,0,0);return TEXC[key]=c.createPattern(cv,"repeat")}
+// what a pen looks like in the preview: real width, strength as opacity (a solid line, no texture)
+function penLook(i){var p=PENS[i];return{lw:p.w,alpha:p.t==="marker"?.8:p.s*.95}}
 function mixFor(r,g,b){var key=((r>>3)<<10)|((g>>3)<<5)|(b>>3);if(MIXC[key])return MIXC[key].slice();
 var A=PENS.map(function(p){return hexRgb(p.c).map(function(v){return p.on?-Math.log(Math.max(.02,1-p.s*(1-v))):0})}),Dm=0,a=[0,0,0,0],it,k,c,j;
 A.forEach(function(x){Dm=Math.max(Dm,(x[0]+x[1]+x[2])/3)});
@@ -511,14 +508,16 @@ for(i=0;i<N;i++)if(K[i]&&!U[i]&&nbs(i).length===1)out.push(walk(i));
 for(i=0;i<N;i++)if(K[i]&&!U[i])out.push(walk(i));
 var res=[];out.forEach(function(ln){if(ln.length<3)return;var pl=ln.map(function(j){return[(j%nx+.5)*cw,(((j/nx)|0)+.5)*ch]}),sm=smoothLine(pl,2,cw*.3),len=0,k;
 for(k=1;k<sm.length;k++)len+=Math.hypot(sm[k][0]-sm[k-1][0],sm[k][1]-sm[k-1][1]);if(len<minLen)return;if(skip&&skip(sm))return;res.push(sm)});return res}
-// Line art: dark strokes -> threshold -> Guo-Hall thinning -> one line along each stroke's centre
-function lineArt(n){var g=grid(n),nx=g.nx,ny=g.ny,d=cells(nx,ny),N=nx*ny,B=new Uint8Array(N),H=new Uint32Array(256),i,t,x,y,Lm=new Uint8Array(N);
+// Line art: dark strokes -> threshold -> Guo-Hall thinning -> one line along each stroke's centre.
+// Small text (numbers on a drawing) is found as character-sized blobs and traced again on a finer grid.
+function inkMask(nx,ny){var d=cells(nx,ny),N=nx*ny,B=new Uint8Array(N),H=new Uint32Array(256),i,t,x,y,Lm=new Uint8Array(N);
 for(i=0;i<N;i++){Lm[i]=Math.round(lum(d[i*4],d[i*4+1],d[i*4+2])*255);H[Lm[i]]++}
 var sum=0,sB=0,wB=0,best=0,thr=128;for(t=0;t<256;t++)sum+=t*H[t];for(t=0;t<256;t++){wB+=H[t];if(!wB)continue;var wF=N-wB;if(!wF)break;sB+=t*H[t];var mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;thr=t}}
 // lines are the minority: dark lines on light paper, or light lines on a dark background (a blueprint)
 var dkc=0;for(t=0;t<=thr;t++)dkc+=H[t];var inv=dkc>N/2,bs2=0,bn2=0;
 if(!inv){for(t=thr+1;t<256;t++){bs2+=t*H[t];bn2+=H[t]}if(bn2)thr=Math.round(thr+(bs2/bn2-thr)*.6)}else{for(t=0;t<=thr;t++){bs2+=t*H[t];bn2+=H[t]}if(bn2)thr=Math.round(thr-(thr-bs2/bn2)*.6)}
-for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;B[i]=inv?(Lm[i]>=thr?1:0):(Lm[i]<=thr?1:0)}
+for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;B[i]=inv?(Lm[i]>=thr?1:0):(Lm[i]<=thr?1:0)}return B}
+function thinB(B,nx,ny){var i,x,y;
 // grow strokes by one pixel first, so 1-px strokes are solid enough to thin cleanly
 var B0=B.slice();for(y=2;y<ny-2;y++)for(x=2;x<nx-2;x++){i=y*nx+x;if(!B0[i]&&(B0[i-1]||B0[i+1]||B0[i-nx]||B0[i+nx]||B0[i-nx-1]||B0[i-nx+1]||B0[i+nx-1]||B0[i+nx+1]))B[i]=1}
 var ch=true,del=[];while(ch){ch=false;for(var pass=0;pass<2;pass++){del.length=0;
@@ -526,8 +525,26 @@ for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;if(!B[i])continue;var p2=B[i-nx]
 C=(!p2&&(p3||p4))+(!p4&&(p5||p6))+(!p6&&(p7||p8))+(!p8&&(p9||p2));if(C!==1)continue;
 var N1=(p9||p2)+(p3||p4)+(p5||p6)+(p7||p8),N2=(p2||p3)+(p4||p5)+(p6||p7)+(p8||p9),NN=Math.min(N1,N2);if(NN<2||NN>3)continue;
 var mm=pass===0?((p6||p7||!p9)&&p8):((p2||p3||!p5)&&p4);if(!mm)del.push(i)}
-if(del.length){ch=true;del.forEach(function(k){B[k]=0})}}}
-return chainPix(B,nx,ny,g.cw,g.ch,1.5)}
+if(del.length){ch=true;del.forEach(function(k){B[k]=0})}}}return B}
+// character-sized blobs on a fine grid, each traced on its own; returns the lines and a coarse mask of where they are
+function textLines(n,g){var sw=SRC[img].c.width,nh=Math.min(2400,n*4,Math.round(sw*1.5));if(nh<n*1.5)return null;
+var h=grid(nh),nx=h.nx,ny=h.ny,B=inkMask(nx,ny),N=nx*ny,Lb=new Int32Array(N),st=new Int32Array(N),out=[],cnt=0,i,k,x,y,
+big=10*g.cw/h.cw,small=3,MK=new Uint8Array(g.nx*g.ny),NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1];
+for(i=0;i<N;i++){if(!B[i]||Lb[i])continue;var lb=++cnt,sp=0,x0=1e9,y0=1e9,x1=-1,y1=-1,px=[];st[sp++]=i;Lb[i]=lb;
+while(sp){var q=st[--sp];px.push(q);x=q%nx;y=(q/nx)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;for(k=0;k<8;k++){var j=q+NB[k];if(j>=0&&j<N&&B[j]&&!Lb[j]&&Math.abs(j%nx-x)<=1){Lb[j]=lb;st[sp++]=j}}}
+var bw=x1-x0+1,bh=y1-y0+1,mx=Math.max(bw,bh);if(mx>=big||mx<small||px.length<4)continue;
+if(out.length>4000)return null;
+var cw=bw+6,chh=bh+6,C=new Uint8Array(cw*chh);px.forEach(function(q){C[(((q/nx)|0)-y0+3)*cw+(q%nx-x0+3)]=1;
+var gx=Math.min(g.nx-1,Math.floor((q%nx+.5)*h.cw/g.cw)),gy=Math.min(g.ny-1,Math.floor((((q/nx)|0)+.5)*h.ch/g.ch));MK[gy*g.nx+gx]=1});
+var ox=(x0-3)*h.cw,oy=(y0-3)*h.ch;chainPix(thinB(C,cw,chh),cw,chh,h.cw,h.ch,2.5*h.cw).forEach(function(pl){out.push(pl.map(function(p){return[p[0]+ox,p[1]+oy]}))})}
+// grow the mask by one coarse cell so the coarse trace of the same text is dropped
+var M2=MK.slice();for(y=0;y<g.ny;y++)for(x=0;x<g.nx;x++){if(!MK[y*g.nx+x])continue;for(var v=-1;v<=1;v++)for(var u=-1;u<=1;u++){var xx=x+u,yy=y+v;if(xx>=0&&yy>=0&&xx<g.nx&&yy<g.ny)M2[yy*g.nx+xx]=1}}
+return{L:out,M:M2}}
+function lineArt(n){var g=grid(n),nx=g.nx,ny=g.ny,L=chainPix(thinB(inkMask(nx,ny),nx,ny),nx,ny,g.cw,g.ch,1.5),T=textLines(n,g);if(!T||!T.L.length)return L;
+function inT(p){var x=Math.min(nx-1,Math.floor(p[0]/g.cw)),y=Math.min(ny-1,Math.floor(p[1]/g.ch));return T.M[y*nx+x]}
+// keep the coarse lines only where there is no text; split them where they cross it
+var res=[];L.forEach(function(pl){var cur=[];pl.forEach(function(p){if(inT(p)){if(cur.length>1)res.push(cur);cur=[]}else cur.push(p)});if(cur.length>1)res.push(cur)});
+return res.filter(function(pl){var s2=0;for(var k=1;k<pl.length;k++)s2+=Math.hypot(pl[k][0]-pl[k-1][0],pl[k][1]-pl[k-1][1]);return s2>=1.5}).concat(T.L)}
 // spatial index of drawn lines, so edge lines that sit on an outline already drawn are skipped
 function nearIdx(L,r){var H={},i,k;function put(x,y){var key=Math.floor(x/r)+"_"+Math.floor(y/r);(H[key]=H[key]||[]).push([x,y])}
 L.forEach(function(pl){for(i=1;i<pl.length;i++){var a=pl[i-1],b=pl[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(r/2)));for(k=0;k<=n;k++)put(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n)}});
@@ -599,8 +616,8 @@ $("#closeCode").onclick=function(){openCode(false)};
 $("#in").addEventListener("pointerdown",function(){if(window.innerWidth<860&&sheet.classList.contains("open"))openCode(false)});
 // canvas
 var cv=$("#cv"),ctx=cv.getContext("2d"),stat=document.createElement("canvas"),trail=document.createElement("canvas"),tt=document.createElement("canvas");
-var W=0,H=0,dpr=1,sc=1,dist=0,playing=true,speed=ST.spd,dirty=true,last=0,lastRep=-1,lastSub="";
-function X(x){return(x-VX)*sc}function Y(y){return(y-VY)*sc}
+var ZM=1,ZPX=0,ZPY=0,zq=0,W=0,H=0,dpr=1,sc=1,dist=0,playing=true,speed=ST.spd,dirty=true,last=0,lastRep=-1,lastSub="";
+function X(x){return(x-VX)*sc-ZPX}function Y(y){return(y-VY)*sc-ZPY}
 function seg(m,d0,d1){var t0=(d0-m.s)/m.l,t1=(d1-m.s)/m.l;return[m.x0+(m.x1-m.x0)*t0,m.y0+(m.y1-m.y0)*t0,m.x0+(m.x1-m.x0)*t1,m.y0+(m.y1-m.y0)*t1]}
 function idx(d){var lo=0,hi=M.length-1,mid;while(lo<hi){mid=(lo+hi)>>1;if(M[mid].s+M[mid].l>d)hi=mid;else lo=mid+1}return lo}
 function stroke(ci,ct,d0,d1){var z=idx(d0),md=null,op=null,lx=-1e9,ly=-1e9,m,a,b,p,key;
@@ -608,7 +625,7 @@ function fl(){if(op){op.stroke();op=null}}
 for(;z<M.length;z++){m=M[z];if(m.s>=d1)break;if(m.k!=="draw"&&m.k!=="travel")continue;a=Math.max(d0,m.s);b=Math.min(d1,m.s+m.l);if(b<=a)continue;key=m.k==="draw"?m.p:-1;
 if(key!==md){fl();md=key;op=key<0?ct:ci;
 if(key<0){op.lineCap="butt";op.setLineDash([Math.max(3,sc*1.8),Math.max(3,sc*1.6)]);op.strokeStyle=TRAV;op.lineWidth=Math.max(1,sc*.35)}
-else{var lk=penLook(key);op.setLineDash([]);op.lineCap="round";op.lineJoin="round";op.strokeStyle=lk.tex==="solid"?PENS[key].c:texPat(key,op);var rw=lk.lw*sc;op.globalAlpha=lk.alpha*Math.min(1,rw/.9);op.lineWidth=Math.max(.9,rw)}
+else{var lk=penLook(key);op.setLineDash([]);op.lineCap="round";op.lineJoin="round";op.strokeStyle=PENS[key].c;var rw=lk.lw*sc;op.globalAlpha=lk.alpha*Math.min(1,rw/.9);op.lineWidth=Math.max(.9,rw)}
 op.beginPath();lx=ly=-1e9}
 p=seg(m,a,b);if(Math.abs(p[0]-lx)>.001||Math.abs(p[1]-ly)>.001)op.moveTo(X(p[0]),Y(p[1]));op.lineTo(X(p[2]),Y(p[3]));lx=p[2];ly=p[3]}
 fl();ci.globalAlpha=1;ci.setLineDash([]);ct.setLineDash([])}
@@ -616,7 +633,7 @@ function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);
 function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
 function layers(){[trail,tt].forEach(function(c){var g=c.getContext("2d");g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);g.setTransform(dpr,0,0,dpr,0,0)});trail.getContext("2d").globalCompositeOperation="multiply";if(M.length)stroke(trail.getContext("2d"),tt.getContext("2d"),0,dist)}
 function build(){
-var bx=$("#in"),aw=bx.clientWidth,ah=bx.clientHeight;if(aw<20||ah<20)return;W=Math.floor(Math.min(aw,ah*VW/VH));sc=W/VW;H=Math.round(VH*sc);cv.style.width=W+"px";cv.style.height=H+"px";dpr=Math.min(window.devicePixelRatio||1,2);
+var bx=$("#in"),aw=bx.clientWidth,ah=bx.clientHeight;if(aw<20||ah<20)return;W=Math.floor(Math.min(aw,ah*VW/VH));sc=W/VW;H=Math.round(VH*sc);sc*=ZM;ZPX=Math.max(0,Math.min(W*(ZM-1),ZPX));ZPY=Math.max(0,Math.min(H*(ZM-1),ZPY));cv.style.width=W+"px";cv.style.height=H+"px";dpr=Math.min(window.devicePixelRatio||1,2);
 [cv,stat,trail,tt].forEach(function(c){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)});
 var s=stat.getContext("2d"),i;s.setTransform(dpr,0,0,dpr,0,0);
 var BG=css("--bg"),RU=css("--rule"),PC=css("--pencil"),PN=css("--panel");TRAV=css("--pencil");RAIL=RU;
@@ -674,6 +691,21 @@ if(M.length&&isV("preview")&&W&&(!dk||cview==="out")){var S=st(dist);
 if(playing){var old=dist,k=S.m.k,r=(k==="draw"||k==="travel")?RATE[k]*TS:17;dist+=dt*speed*r;if(dist>=tot){dist=tot;playing=false;icon()}stroke(trail.getContext("2d"),tt.getContext("2d"),old,dist);S=st(dist);dirty=true}
 if(dirty)render(S)}
 requestAnimationFrame(frame)}
+// zoom and pan: the preview is redrawn at the zoomed scale, so thin lines stay sharp
+function zreq(){if(zq)return;zq=requestAnimationFrame(function(){zq=0;build()})}
+function zoomAt(f,cx,cy){var z=Math.max(1,Math.min(16,ZM*f));if(cx===undefined){cx=W/2;cy=H/2}ZPX=(cx+ZPX)*z/ZM-cx;ZPY=(cy+ZPY)*z/ZM-cy;ZM=z;if(z===1)ZPX=ZPY=0;$("#zfit").disabled=z===1;zreq()}
+function zrel(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.addEventListener("wheel",function(e){e.preventDefault();var q=zrel(e);zoomAt(Math.exp(-e.deltaY*(e.deltaMode?.05:.002)),q[0],q[1])},{passive:false});
+var PTR={},pin=null;
+cv.addEventListener("pointerdown",function(e){PTR[e.pointerId]=zrel(e);try{cv.setPointerCapture(e.pointerId)}catch(x){}pin=null});
+cv.addEventListener("pointermove",function(e){var o=PTR[e.pointerId];if(!o)return;var q=zrel(e),ks=Object.keys(PTR);PTR[e.pointerId]=q;
+if(ks.length===1){if(ZM>1){ZPX-=q[0]-o[0];ZPY-=q[1]-o[1];zreq()}return}
+var a=PTR[ks[0]],b=PTR[ks[1]],d=Math.hypot(a[0]-b[0],a[1]-b[1]),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+if(pin&&pin.d>4){ZPX-=mx-pin.x;ZPY-=my-pin.y;zoomAt(d/pin.d,mx,my)}pin={d:d,x:mx,y:my}});
+function pend(e){delete PTR[e.pointerId];pin=null}
+cv.addEventListener("pointerup",pend);cv.addEventListener("pointercancel",pend);
+cv.addEventListener("dblclick",function(e){var q=zrel(e);if(ZM>1)zoomAt(1/ZM);else zoomAt(3,q[0],q[1])});
+$("#zin").onclick=function(){zoomAt(1.6)};$("#zout").onclick=function(){zoomAt(1/1.6)};$("#zfit").onclick=function(){zoomAt(1/ZM)};
 $("#play").onclick=function(){if(dist>=tot){dist=0;layers()}playing=!playing;icon()};
 $("#scrub").oninput=function(e){playing=false;icon();dist=e.target.value/1000*tot;layers();dirty=true};
 $("#spd").onclick=function(e){var b=e.target.closest("button");if(!b)return;speed=+b.dataset.s;[].forEach.call(this.children,function(x){x.classList.toggle("on",x===b)})};

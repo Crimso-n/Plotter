@@ -9,6 +9,7 @@ const PICS = {
     g.fillStyle = sg; g.fillRect(0, -5, 700, 10); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(0, -1, 700, 1.5); g.restore() },
   drawing: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 3; g.beginPath(); g.arc(300, 330, 80, 0, 7); g.stroke(); g.beginPath(); g.moveTo(450, 150); g.lineTo(850, 550); g.stroke() },
   faint: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(100, 100, 300, 300); g.strokeStyle = '#777'; g.lineWidth = 1; g.beginPath(); g.moveTo(500, 150); g.lineTo(900, 150); g.stroke() },
+  dims: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 2; g.strokeRect(100, 100, 300, 250); g.fillStyle = '#111'; g.font = '13px sans-serif'; g.textBaseline = 'top'; g.fillText('10.2  45  R8', 520, 400) },
   blueprint: g => { g.fillStyle = '#23408e'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(300, 330, 80, 0, 7); g.stroke(); g.beginPath(); g.moveTo(450, 150); g.lineTo(850, 550); g.stroke() },
 };
 async function slice(page, pic, mode, col, det) {
@@ -53,6 +54,16 @@ const outlines = J => J.flat().filter(pl => pl.length > 2);
   r = await slice(page, 'blueprint', 'line', 0);
   const bt = r.J.flat().reduce((a, pl) => a + len(pl), 0);
   check('lineLight: light lines on a dark background (blueprint) are traced, not the background', Math.abs(bt - truth) / truth < .15, Math.round(bt) + ' mm vs ' + Math.round(truth) + ' mm');
+  // Text: small numbers survive at low detail (traced at a finer grid where text is found)
+  const inText = pl => pl.every(p => p[0] > 515 * 420 / 960 && p[0] < 640 * 420 / 960 && p[1] > 395 * 420 / 960 && p[1] < 420 * 420 / 960);
+  const tlen = J => J.flat().filter(inText).reduce((a, pl) => a + len(pl), 0);
+  const hiT = await slice(page, 'dims', 'line', 0, { line: 1200 }), loT = await slice(page, 'dims', 'line', 0, { line: 300 });
+  const tl = tlen(loT.J), th = tlen(hiT.J), nt = loT.J.flat().filter(inText).length;
+  check('lineText: small numbers are traced at low detail', th > 20 && tl > th * .6 && nt >= 6, Math.round(tl) + ' mm at detail 300 vs ' + Math.round(th) + ' mm at 1200, ' + nt + ' strokes');
+  const box = loT.J.flat().filter(pl => !inText(pl)).reduce((a, pl) => a + len(pl), 0), boxT = 2 * (300 + 250) * 420 / 960;
+  check('lineTextBox: the drawing around the text is unchanged', Math.abs(box - boxT) / boxT < .15, Math.round(box) + ' mm vs ' + Math.round(boxT));
+  check('lineTextSpeed: Line art with text slices in under 4 s', loT.ms < 4000 && hiT.ms < 6000, Math.round(loT.ms) + ' / ' + Math.round(hiT.ms) + ' ms');
+  await page.evaluate(() => Object.assign(__t.det(), { line: 700 }));
   const ph = await page.evaluate(() => { __t.setImg(0); __t.setStyle('line', 0); const J = __t.gen(); return J.flat().length });
   check('linePhoto: Line art on a photo still finishes', ph >= 0, '');
   check('no page errors', errors.length === 0, errors.join('; '));

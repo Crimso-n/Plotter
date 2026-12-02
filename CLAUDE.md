@@ -52,11 +52,13 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 - `RACK` holds 4 pen ids and `ON` the slot switches. All of it is stored in localStorage `pens`.
 - `penSync()` rebuilds `PENS` (4 slots, with `w`, `s` and `t`), so the rest of the app keeps using slot indices.
 - `mixFor(r,g,b)` returns the coverage per slot. It's a log-density solve with the darkest pen first; black is the darkest pen.
-- Hatch spacing is width ÷ coverage. `penLook`/`texPat` draw the preview texture.
+- Hatch spacing is width ÷ coverage. `penLook` gives preview width and opacity (strength); lines are solid, no texture.
 
 **Tracing:**
 - Colour Contour outlines go through `edgeSmooth`/`smoothLine`. With `EDG` on, `edgeLines()` adds faint edges in the darkest pen.
-- Line art (`mode "line"`, `lineArt()`): threshold, then Guo-Hall thinning, then `chainPix`.
+- Line art (`mode "line"`, `lineArt()`): `inkMask` threshold, `thinB` Guo-Hall thinning, then `chainPix`. `textLines()` finds character-sized blobs on a grid up to 4× finer and traces them there; the coarse trace is cut out where text was found.
+
+**Preview zoom:** `ZM`, `ZPX`, `ZPY` (canvas px). `X()`/`Y()` include them and `build()` redraws at the zoomed scale. Wheel, pinch, drag, double-click, and the `#zin`/`#zout`/`#zfit` buttons.
 
 **Settings data:**
 - `MK` holds pen/rack/plotter settings: up, dn, wait, side, swap, trav, out, host. Saved in localStorage key `pm`.
@@ -79,7 +81,7 @@ Every failure has its own user-facing message, and the tests assert those messag
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 97: export 6, shell 27, settings 9, send 21, pens 24, trace 10.
+- Run the tests after any app change. All must pass. Current total is 105: export 6, shell 27, settings 9, send 21, pens 29, trace 13.
   ```bash
   node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js
   ```

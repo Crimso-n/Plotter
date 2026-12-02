@@ -31,11 +31,37 @@ const reload = async page => { await page.reload(); await page.waitForTimeout(30
   check('spiralWidth: a wide pen draws fewer spiral turns', sp[1] < sp[0], JSON.stringify(sp));
   // Task 4: the preview looks like the material
   const lk = await page.evaluate(() => { const L = __t.LIB(); L.push({ id: 'pc', n: 'Pencil', t: 'pencil', c: '#2a2a2a', w: .35, s: .4 }, { id: 'cr', n: 'Crayon', t: 'crayon', c: '#cc3322', w: 1.2, s: .65 }); __t.RACK()[3] = 'pc'; __t.RACK()[0] = 'cr'; __t.penSync(); return [__t.penLook(3), __t.penLook(0), __t.penLook(1)] });
-  check('lookPencil: grainy, faint, 0.35 mm', lk[0].tex === 'grain' && lk[0].alpha < .5 && lk[0].lw === .35, JSON.stringify(lk[0]));
-  check('lookCrayon: waxy and 1.2 mm', lk[1].tex === 'wax' && lk[1].lw === 1.2, JSON.stringify(lk[1]));
-  check('lookFineliner: solid', lk[2].tex === 'solid' && lk[2].alpha > .85, JSON.stringify(lk[2]));
+  check('lookPencil: faint, 0.35 mm, solid line (no texture gaps)', !lk[0].tex && lk[0].alpha < .5 && lk[0].lw === .35, JSON.stringify(lk[0]));
+  check('lookCrayon: 1.2 mm, solid line (no texture gaps)', !lk[1].tex && lk[1].lw === 1.2, JSON.stringify(lk[1]));
+  check('lookFineliner: solid and strong', !lk[2].tex && lk[2].alpha > .85, JSON.stringify(lk[2]));
   await page.evaluate(() => __t.go('style')); await page.click('#doSlice'); await page.waitForTimeout(3500); await page.waitForTimeout(1500);
   check('previewRenders: slicing and playing with a crayon and a pencil loaded', (await page.evaluate(() => __t.G().length)) > 100, '');
+  // Zoom: the preview redraws at the zoomed scale (real detail, not a blown-up picture)
+  {
+    const b0 = await page.evaluate(() => __t.board()), box = await page.locator('#cv').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 5; i++) { await page.mouse.wheel(0, -200); await page.waitForTimeout(60) }
+    await page.waitForTimeout(300);
+    const b1 = await page.evaluate(() => __t.board());
+    check('zoomWheel: scrolling up over the preview zooms in and redraws sharper', b1.sc > b0.sc * 1.8 && b1.W === b0.W, b0.sc.toFixed(2) + ' -> ' + b1.sc.toFixed(2));
+    await page.mouse.down(); await page.mouse.move(box.x + box.width / 2 - 120, box.y + box.height / 2 - 60, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(200);
+    const b2 = await page.evaluate(() => __t.board());
+    check('zoomPan: dragging moves around the zoomed preview', b2.px > b1.px + 50 && b2.py > b1.py + 20, JSON.stringify([b1.px, b1.py, b2.px, b2.py]));
+    await page.click('#zfit'); await page.waitForTimeout(200);
+    const b3 = await page.evaluate(() => __t.board());
+    check('zoomFit: the fit button shows the whole sheet again', Math.abs(b3.sc - b0.sc) < 1e-6 && b3.px === 0 && b3.py === 0, JSON.stringify(b3));
+    await page.click('#zin'); await page.click('#zin'); await page.waitForTimeout(200);
+    const b4 = await page.evaluate(() => __t.board()); await page.click('#zout'); await page.waitForTimeout(200);
+    const b5 = await page.evaluate(() => __t.board());
+    check('zoomButtons: + and - zoom in and out', b4.sc > b0.sc * 1.5 && b5.sc < b4.sc && b5.sc > b0.sc, [b0.sc, b4.sc, b5.sc].map(v => v.toFixed(2)).join(' '));
+    const pinch = await page.evaluate(async () => { const cv = document.querySelector('#cv'), r = cv.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      document.querySelector('#zfit').click(); await new Promise(f => setTimeout(f, 100)); const s0 = __t.board().sc;
+      const ev = (t, id, x) => cv.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: cy, bubbles: true, pointerType: 'touch', isPrimary: id === 1 }));
+      ev('pointerdown', 1, cx - 20); ev('pointerdown', 2, cx + 20); for (let k = 1; k <= 6; k++) { ev('pointermove', 1, cx - 20 - k * 15); ev('pointermove', 2, cx + 20 + k * 15) } ev('pointerup', 1, cx - 110); ev('pointerup', 2, cx + 110);
+      await new Promise(f => setTimeout(f, 200)); return [s0, __t.board().sc] });
+    check('zoomPinch: pinching out on a touch screen zooms in', pinch[1] > pinch[0] * 2.5, pinch.map(v => v.toFixed(2)).join(' -> '));
+    await page.click('#zfit');
+  }
   // Task 5: editing pens
   await page.evaluate(() => localStorage.clear()); await reload(page);
   await page.click('#gear'); await page.waitForTimeout(300);
