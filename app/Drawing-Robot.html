@@ -510,16 +510,29 @@ var res=[];out.forEach(function(ln){if(ln.length<3)return;var pl=ln.map(function
 for(k=1;k<sm.length;k++)len+=Math.hypot(sm[k][0]-sm[k-1][0],sm[k][1]-sm[k-1][1]);if(len<minLen)return;if(skip&&skip(sm))return;res.push(sm)});return res}
 // Line art: dark strokes -> threshold -> Guo-Hall thinning -> one line along each stroke's centre.
 // Small text (numbers on a drawing) is found as character-sized blobs and traced again on a finer grid.
-function inkMask(nx,ny){var d=cells(nx,ny),N=nx*ny,B=new Uint8Array(N),H=new Uint32Array(256),i,t,x,y,Lm=new Uint8Array(N);
-for(i=0;i<N;i++){Lm[i]=Math.round(lum(d[i*4],d[i*4+1],d[i*4+2])*255);H[Lm[i]]++}
+function inkMask(nx,ny,smooth){var d=cells(nx,ny),N=nx*ny,B=new Uint8Array(N),H=new Uint32Array(256),i,t,x,y,Lm=new Uint8Array(N);
+for(i=0;i<N;i++)Lm[i]=Math.round(lum(d[i*4],d[i*4+1],d[i*4+2])*255);
+// on a fine grid, photo grain is bigger than a pixel: average 3x3 first
+if(smooth){var L0=Lm.slice();for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;Lm[i]=(L0[i-nx-1]+L0[i-nx]+L0[i-nx+1]+L0[i-1]+L0[i]+L0[i+1]+L0[i+nx-1]+L0[i+nx]+L0[i+nx+1])/9}}
+for(i=0;i<N;i++)H[Lm[i]]++;
 var sum=0,sB=0,wB=0,best=0,thr=128;for(t=0;t<256;t++)sum+=t*H[t];for(t=0;t<256;t++){wB+=H[t];if(!wB)continue;var wF=N-wB;if(!wF)break;sB+=t*H[t];var mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;thr=t}}
 // lines are the minority: dark lines on light paper, or light lines on a dark background (a blueprint)
 var dkc=0;for(t=0;t<=thr;t++)dkc+=H[t];var inv=dkc>N/2,bs2=0,bn2=0;
 if(!inv){for(t=thr+1;t<256;t++){bs2+=t*H[t];bn2+=H[t]}if(bn2)thr=Math.round(thr+(bs2/bn2-thr)*.6)}else{for(t=0;t<=thr;t++){bs2+=t*H[t];bn2+=H[t]}if(bn2)thr=Math.round(thr-(thr-bs2/bn2)*.6)}
-for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;B[i]=inv?(Lm[i]>=thr?1:0):(Lm[i]<=thr?1:0)}return B}
-function thinB(B,nx,ny){var i,x,y;
+// keep the threshold clear of the paper's own grain: at least 3.5 noise widths from the paper tone
+var md=0,mh=0,dv=0,dn=0;for(t=0;t<256;t++)if(H[t]>mh){mh=H[t];md=t}
+for(t=0;t<256;t++)if(inv?t<=md:t>=md){dv+=H[t]*(t-md)*(t-md);dn+=H[t]}var sg=Math.sqrt(dv/Math.max(1,dn));
+thr=inv?Math.max(thr,Math.round(md+3.5*sg)):Math.min(thr,Math.round(md-3.5*sg));
+for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;B[i]=inv?(Lm[i]>=thr?1:0):(Lm[i]<=thr?1:0)}
+// fine grid (text): also count anything clearly darker than the paper around it (faint pencil, uneven light in a photo)
+if(smooth){var R=Math.max(3,Math.round(smooth)),S=new Float64Array((nx+1)*(ny+1)),k=Math.max(3.5*sg,14);
+for(y=0;y<ny;y++){var rs=0;for(x=0;x<nx;x++){rs+=Lm[y*nx+x];S[(y+1)*(nx+1)+x+1]=S[y*(nx+1)+x+1]+rs}}
+for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;if(B[i])continue;var xa=Math.max(0,x-R),xb=Math.min(nx,x+R+1),ya=Math.max(0,y-R),yb=Math.min(ny,y+R+1),
+bg=(S[yb*(nx+1)+xb]-S[ya*(nx+1)+xb]-S[yb*(nx+1)+xa]+S[ya*(nx+1)+xa])/((xb-xa)*(yb-ya));if(inv?Lm[i]-bg>k:bg-Lm[i]>k)B[i]=1}}
+return B}
+function thinB(B,nx,ny,nogrow){var i,x,y;
 // grow strokes by one pixel first, so 1-px strokes are solid enough to thin cleanly
-var B0=B.slice();for(y=2;y<ny-2;y++)for(x=2;x<nx-2;x++){i=y*nx+x;if(!B0[i]&&(B0[i-1]||B0[i+1]||B0[i-nx]||B0[i+nx]||B0[i-nx-1]||B0[i-nx+1]||B0[i+nx-1]||B0[i+nx+1]))B[i]=1}
+var B0=B.slice();if(!nogrow)for(y=2;y<ny-2;y++)for(x=2;x<nx-2;x++){i=y*nx+x;if(!B0[i]&&(B0[i-1]||B0[i+1]||B0[i-nx]||B0[i+nx]||B0[i-nx-1]||B0[i-nx+1]||B0[i+nx-1]||B0[i+nx+1]))B[i]=1}
 var ch=true,del=[];while(ch){ch=false;for(var pass=0;pass<2;pass++){del.length=0;
 for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;if(!B[i])continue;var p2=B[i-nx],p3=B[i-nx+1],p4=B[i+1],p5=B[i+nx+1],p6=B[i+nx],p7=B[i+nx-1],p8=B[i-1],p9=B[i-nx-1],
 C=(!p2&&(p3||p4))+(!p4&&(p5||p6))+(!p6&&(p7||p8))+(!p8&&(p9||p2));if(C!==1)continue;
@@ -527,16 +540,20 @@ var N1=(p9||p2)+(p3||p4)+(p5||p6)+(p7||p8),N2=(p2||p3)+(p4||p5)+(p6||p7)+(p8||p9
 var mm=pass===0?((p6||p7||!p9)&&p8):((p2||p3||!p5)&&p4);if(!mm)del.push(i)}
 if(del.length){ch=true;del.forEach(function(k){B[k]=0})}}}return B}
 // character-sized blobs on a fine grid, each traced on its own; returns the lines and a coarse mask of where they are
-function textLines(n,g){var sw=SRC[img].c.width,nh=Math.min(2400,n*4,Math.round(sw*1.5));if(nh<n*1.5)return null;
-var h=grid(nh),nx=h.nx,ny=h.ny,B=inkMask(nx,ny),N=nx*ny,Lb=new Int32Array(N),st=new Int32Array(N),out=[],cnt=0,i,k,x,y,
-big=10*g.cw/h.cw,small=3,MK=new Uint8Array(g.nx*g.ny),NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1];
+function textLines(n,g){var sw=SRC[img].c.width,nh=Math.min(3000,n*4,Math.round(sw*2));if(nh<n*1.5)return null;
+var h=grid(nh),nx=h.nx,ny=h.ny,B=inkMask(nx,ny,1.5/(AW/nh)),N=nx*ny,Lb=new Int32Array(N),st=new Int32Array(N),out=[],cnt=0,i,k,x,y,
+big=Math.max(10*g.cw,9)/h.cw,small=2,MK=new Uint8Array(g.nx*g.ny),NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1];
 for(i=0;i<N;i++){if(!B[i]||Lb[i])continue;var lb=++cnt,sp=0,x0=1e9,y0=1e9,x1=-1,y1=-1,px=[];st[sp++]=i;Lb[i]=lb;
 while(sp){var q=st[--sp];px.push(q);x=q%nx;y=(q/nx)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;for(k=0;k<8;k++){var j=q+NB[k];if(j>=0&&j<N&&B[j]&&!Lb[j]&&Math.abs(j%nx-x)<=1){Lb[j]=lb;st[sp++]=j}}}
-var bw=x1-x0+1,bh=y1-y0+1,mx=Math.max(bw,bh);if(mx>=big||mx<small||px.length<4)continue;
+// text-sized: short in one direction (letters, or a whole word when they touch), not a long thin line
+var bw=x1-x0+1,bh=y1-y0+1,mn=Math.min(bw,bh),mx=Math.max(bw,bh);if(mn>=big||mx>=big*4||mx<small||px.length<3||(mx>=big&&mn*h.cw<1.2))continue;
 if(out.length>4000)return null;
 var cw=bw+6,chh=bh+6,C=new Uint8Array(cw*chh);px.forEach(function(q){C[(((q/nx)|0)-y0+3)*cw+(q%nx-x0+3)]=1;
 var gx=Math.min(g.nx-1,Math.floor((q%nx+.5)*h.cw/g.cw)),gy=Math.min(g.ny-1,Math.floor((((q/nx)|0)+.5)*h.ch/g.ch));MK[gy*g.nx+gx]=1});
-var ox=(x0-3)*h.cw,oy=(y0-3)*h.ch;chainPix(thinB(C,cw,chh),cw,chh,h.cw,h.ch,2.5*h.cw).forEach(function(pl){out.push(pl.map(function(p){return[p[0]+ox,p[1]+oy]}))})}
+var ox=(x0-3)*h.cw,oy=(y0-3)*h.ch,TL=chainPix(thinB(C,cw,chh,1),cw,chh,h.cw,h.ch,2*h.cw);
+// a dot (decimal point, degree sign) thins to almost nothing: draw it as a tiny tick at its centre
+if(!TL.length){var cx=(x0+x1+1)/2*h.cw,cy=(y0+y1+1)/2*h.ch,r=Math.max(.15,Math.min(bw,bh)*h.cw/4);TL=[[[cx-r,cy],[cx+r,cy]]];ox=oy=0}
+TL.forEach(function(pl){out.push(pl.map(function(p){return[p[0]+ox,p[1]+oy]}))})}
 // grow the mask by one coarse cell so the coarse trace of the same text is dropped
 var M2=MK.slice();for(y=0;y<g.ny;y++)for(x=0;x<g.nx;x++){if(!MK[y*g.nx+x])continue;for(var v=-1;v<=1;v++)for(var u=-1;u<=1;u++){var xx=x+u,yy=y+v;if(xx>=0&&yy>=0&&xx<g.nx&&yy<g.ny)M2[yy*g.nx+xx]=1}}
 return{L:out,M:M2}}

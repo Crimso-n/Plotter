@@ -56,7 +56,7 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 
 **Tracing:**
 - Colour Contour outlines go through `edgeSmooth`/`smoothLine`. With `EDG` on, `edgeLines()` adds faint edges in the darkest pen.
-- Line art (`mode "line"`, `lineArt()`): `inkMask` threshold, `thinB` Guo-Hall thinning, then `chainPix`. `textLines()` finds character-sized blobs on a grid up to 4× finer and traces them there; the coarse trace is cut out where text was found.
+- Line art (`mode "line"`, `lineArt()`): `inkMask` threshold, `thinB` Guo-Hall thinning, then `chainPix`. `textLines()` finds text-height blobs (letters, or whole words when blurred) on a grid up to 4× finer (≤ 2× the source pixels), thresholds them against the local paper tone, traces them without the 1-px growth, and draws dots as ticks; the coarse trace is cut out where text was found.
 
 **Preview zoom:** `ZM`, `ZPX`, `ZPY` (canvas px). `X()`/`Y()` include them and `build()` redraws at the zoomed scale. Wheel, pinch, drag, double-click, and the `#zin`/`#zout`/`#zfit` buttons.
 
@@ -81,7 +81,7 @@ Every failure has its own user-facing message, and the tests assert those messag
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 105: export 6, shell 27, settings 9, send 21, pens 29, trace 13.
+- Run the tests after any app change. All must pass. Current total is 107: export 6, shell 27, settings 9, send 21, pens 29, trace 15.
   ```bash
   node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js
   ```

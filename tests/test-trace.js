@@ -10,6 +10,9 @@ const PICS = {
   drawing: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 3; g.beginPath(); g.arc(300, 330, 80, 0, 7); g.stroke(); g.beginPath(); g.moveTo(450, 150); g.lineTo(850, 550); g.stroke() },
   faint: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(100, 100, 300, 300); g.strokeStyle = '#777'; g.lineWidth = 1; g.beginPath(); g.moveTo(500, 150); g.lineTo(900, 150); g.stroke() },
   dims: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 2; g.strokeRect(100, 100, 300, 250); g.fillStyle = '#111'; g.font = '13px sans-serif'; g.textBaseline = 'top'; g.fillText('10.2  45  R8', 520, 400) },
+  dot: g => { g.fillStyle = '#efefe9'; g.fillRect(0, 0, 960, 679); g.fillStyle = '#3a3a3a'; g.font = '18px sans-serif'; g.textBaseline = 'top'; g.fillText('10.2', 520, 400) },
+  grain: g => { g.fillStyle = '#efefe9'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#3a3a3a'; g.lineWidth = 2; g.strokeRect(100, 100, 300, 250); g.fillStyle = '#3a3a3a'; g.font = '18px sans-serif'; g.textBaseline = 'top'; g.fillText('45', 520, 400);
+    const id = g.getImageData(0, 0, 960, 679); let sd = 5; for (let i = 0; i < id.data.length; i += 4) { sd = (sd * 16807) % 2147483647; const n = (sd / 2147483647 - .5) * 28; id.data[i] += n; id.data[i + 1] += n; id.data[i + 2] += n } g.putImageData(id, 0, 0) },
   blueprint: g => { g.fillStyle = '#23408e'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(300, 330, 80, 0, 7); g.stroke(); g.beginPath(); g.moveTo(450, 150); g.lineTo(850, 550); g.stroke() },
 };
 async function slice(page, pic, mode, col, det) {
@@ -64,6 +67,12 @@ const outlines = J => J.flat().filter(pl => pl.length > 2);
   check('lineTextBox: the drawing around the text is unchanged', Math.abs(box - boxT) / boxT < .15, Math.round(box) + ' mm vs ' + Math.round(boxT));
   check('lineTextSpeed: Line art with text slices in under 4 s', loT.ms < 4000 && hiT.ms < 6000, Math.round(loT.ms) + ' / ' + Math.round(hiT.ms) + ' ms');
   await page.evaluate(() => Object.assign(__t.det(), { line: 700 }));
+  r = await slice(page, 'dot', 'line', 0);
+  const dots = r.J.flat().filter(inText).filter(pl => { const xs = pl.map(p => p[0]), ys = pl.map(p => p[1]); return Math.max(...xs) - Math.min(...xs) < 1 && Math.max(...ys) - Math.min(...ys) < 1 });
+  check('lineTextDot: the decimal point in 10.2 is drawn', dots.length >= 1, r.J.flat().filter(inText).length + ' strokes, ' + dots.length + ' dots');
+  r = await slice(page, 'grain', 'line', 0);
+  const gl = r.J.flat(), specks = gl.filter(pl => len(pl) < 1.5 && !inText(pl)).length;
+  check('lineTextGrain: grainy paper (a phone photo) does not turn into specks', specks < 10 && gl.filter(inText).length >= 2, specks + ' specks, ' + gl.filter(inText).length + ' strokes in the text');
   const ph = await page.evaluate(() => { __t.setImg(0); __t.setStyle('line', 0); const J = __t.gen(); return J.flat().length });
   check('linePhoto: Line art on a photo still finishes', ph >= 0, '');
   check('no page errors', errors.length === 0, errors.join('; '));
