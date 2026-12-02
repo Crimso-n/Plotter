@@ -515,8 +515,10 @@ for(k=1;k<sm.length;k++)len+=Math.hypot(sm[k][0]-sm[k-1][0],sm[k][1]-sm[k-1][1])
 function lineArt(n){var g=grid(n),nx=g.nx,ny=g.ny,d=cells(nx,ny),N=nx*ny,B=new Uint8Array(N),H=new Uint32Array(256),i,t,x,y,Lm=new Uint8Array(N);
 for(i=0;i<N;i++){Lm[i]=Math.round(lum(d[i*4],d[i*4+1],d[i*4+2])*255);H[Lm[i]]++}
 var sum=0,sB=0,wB=0,best=0,thr=128;for(t=0;t<256;t++)sum+=t*H[t];for(t=0;t<256;t++){wB+=H[t];if(!wB)continue;var wF=N-wB;if(!wF)break;sB+=t*H[t];var mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;thr=t}}
-var bs2=0,bn2=0;for(t=thr+1;t<256;t++){bs2+=t*H[t];bn2+=H[t]}if(bn2)thr=Math.round(thr+(bs2/bn2-thr)*.6);
-for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;B[i]=Lm[i]<=thr?1:0}
+// lines are the minority: dark lines on light paper, or light lines on a dark background (a blueprint)
+var dkc=0;for(t=0;t<=thr;t++)dkc+=H[t];var inv=dkc>N/2,bs2=0,bn2=0;
+if(!inv){for(t=thr+1;t<256;t++){bs2+=t*H[t];bn2+=H[t]}if(bn2)thr=Math.round(thr+(bs2/bn2-thr)*.6)}else{for(t=0;t<=thr;t++){bs2+=t*H[t];bn2+=H[t]}if(bn2)thr=Math.round(thr-(thr-bs2/bn2)*.6)}
+for(y=1;y<ny-1;y++)for(x=1;x<nx-1;x++){i=y*nx+x;B[i]=inv?(Lm[i]>=thr?1:0):(Lm[i]<=thr?1:0)}
 // grow strokes by one pixel first, so 1-px strokes are solid enough to thin cleanly
 var B0=B.slice();for(y=2;y<ny-2;y++)for(x=2;x<nx-2;x++){i=y*nx+x;if(!B0[i]&&(B0[i-1]||B0[i+1]||B0[i-nx]||B0[i+nx]||B0[i-nx-1]||B0[i-nx+1]||B0[i+nx-1]||B0[i+nx+1]))B[i]=1}
 var ch=true,del=[];while(ch){ch=false;for(var pass=0;pass<2;pass++){del.length=0;
