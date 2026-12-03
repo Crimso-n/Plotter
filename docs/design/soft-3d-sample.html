@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drawing Robot · Soft 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#e9ebf1;--panel:#f4f5f9;--panel2:#eceef4;--ink:#141a33;--dim:#7c8197;--navy:#0f1733;--navy2:#1c2650;--rule:rgba(20,26,51,.08);--glow:#ffb36b;--glow2:#ff7a3d;
+--up:0 1px 0 rgba(255,255,255,.95) inset,0 -1px 0 rgba(20,26,51,.05) inset,0 10px 24px -10px rgba(20,26,51,.25),0 2px 4px rgba(20,26,51,.06);
+--in:inset 0 2px 5px rgba(20,26,51,.12),inset 0 -1px 0 rgba(255,255,255,.9);--navyup:0 1px 0 rgba(255,255,255,.18) inset,0 10px 20px -8px rgba(15,23,51,.6),0 2px 3px rgba(15,23,51,.3);
+--font:'Inter',system-ui,sans-serif}
+*{box-sizing:border-box}html{background:var(--bg)}body{margin:0;font-family:var(--font);color:var(--ink);-webkit-font-smoothing:antialiased;
+background:radial-gradient(40% 30% at 50% 42%,rgba(255,179,107,.45),transparent 70%),radial-gradient(60% 50% at 85% 10%,#fff,transparent 70%),linear-gradient(180deg,#f1f2f7,#dfe2ea);background-repeat:no-repeat;min-height:100vh}
+.wrap{max-width:1240px;margin:0 auto;padding:36px 20px 56px}
+.kicker{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+h1{font-size:clamp(26px,4vw,40px);margin:6px 0 4px;letter-spacing:-.02em}
+.sub{color:var(--dim);margin:0 0 28px;font-size:15px}
+/* app frame */
+.app{position:relative;display:grid;grid-template-columns:76px 290px 1fr;gap:18px;padding:18px;border-radius:34px;background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(244,245,249,.6));
+box-shadow:var(--up),0 40px 80px -30px rgba(20,26,51,.35);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.app:before{content:"";position:absolute;inset:auto 8% -40px;height:80px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,138,61,.55),transparent);filter:blur(18px);z-index:-1}
+/* icon rail: glass capsule, active = raised white circle */
+.rail{display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;border-radius:40px;background:linear-gradient(180deg,var(--navy2),var(--navy));box-shadow:var(--navyup),0 0 0 6px rgba(255,255,255,.6),0 0 0 7px rgba(20,26,51,.06)}
+.rail .logo{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);box-shadow:0 1px 0 rgba(255,255,255,.25) inset}
+.rail button{width:50px;height:50px;border-radius:50%;border:0;background:transparent;color:rgba(255,255,255,.6);display:grid;place-items:center;cursor:pointer;transition:.25s}
+.rail button:hover{color:#fff;background:rgba(255,255,255,.08)}
+.rail button.on{background:#fff;color:var(--navy);box-shadow:0 8px 18px -6px rgba(0,0,0,.6),0 0 0 4px rgba(255,255,255,.12)}
+.rail .sp{flex:1}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* sidebar */
+.side{background:var(--panel);border-radius:26px;padding:20px 18px;box-shadow:var(--up);display:flex;flex-direction:column;gap:16px;min-width:0}
+.side h2{font-size:19px;margin:0}
+.grp{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:-6px}
+.modes{display:flex;flex-direction:column;gap:8px}
+.mode{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;border:0;background:transparent;font:500 14px var(--font);color:var(--ink);cursor:pointer;text-align:left;transition:.2s}
+.mode:hover{background:rgba(255,255,255,.7)}
+.mode .ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);box-shadow:var(--in)}
+.mode .ic svg{width:18px;height:18px}
+.mode b{margin-left:auto;font-size:11px;font-weight:600;color:var(--dim);background:var(--panel2);border-radius:20px;padding:2px 8px}
+.mode.on{background:#fff;box-shadow:var(--up)}
+.mode.on .ic{background:var(--navy);color:#fff;box-shadow:var(--navyup)}
+.sl{display:grid;gap:8px}
+.sl label{display:flex;justify-content:space-between;font-size:13px;font-weight:500}.sl label span{color:var(--dim)}
+.track{height:12px;border-radius:12px;background:var(--panel2);box-shadow:var(--in);position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:12px;background:linear-gradient(90deg,var(--navy2),var(--navy))}
+.track i:after{content:"";position:absolute;right:-9px;top:-5px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:var(--up)}
+.pens{display:flex;gap:8px;flex-wrap:wrap}
+.pen{display:flex;align-items:center;gap:7px;padding:8px 12px;border-radius:30px;background:var(--panel);box-shadow:var(--up);font-size:13px;font-weight:500;border:0;cursor:pointer;font-family:var(--font);color:var(--ink)}
+.pen i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 -1px 2px rgba(0,0,0,.25)}
+.pen.on{background:var(--navy);color:#fff;box-shadow:var(--navyup)}
+/* main */
+.main{display:grid;grid-template-rows:auto 1fr auto;gap:16px;min-width:0}
+.top{display:flex;align-items:center;gap:12px}
+.seg{display:flex;background:var(--panel);border-radius:30px;padding:5px;box-shadow:var(--up);flex:1}
+.seg button{flex:1;border:0;background:transparent;border-radius:24px;padding:10px 0;font:500 14px var(--font);color:var(--dim);cursor:pointer}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:var(--up)}
+.round{width:46px;height:46px;border-radius:50%;border:0;background:var(--panel);box-shadow:var(--up);display:grid;place-items:center;color:var(--ink);cursor:pointer}
+.round.dark{background:var(--navy);color:#fff;box-shadow:var(--navyup)}
+.stage{position:relative;background:#fff;border-radius:26px;box-shadow:var(--up);overflow:hidden;min-height:330px}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage .stat{position:absolute;left:20px;top:18px;background:rgba(255,255,255,.75);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:20px;padding:12px 16px;box-shadow:var(--up)}
+.stat .n{font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1;display:flex;align-items:center;gap:10px}
+.stat .n small{font-size:12px;font-weight:600;color:#1d8a52;background:rgba(48,190,110,.14);border-radius:20px;padding:3px 8px}
+.stat .l{font-size:12px;color:var(--dim);margin-top:4px}
+.stage .zoom{position:absolute;right:16px;bottom:16px;display:flex;gap:6px;background:rgba(255,255,255,.75);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:5px;border-radius:30px;box-shadow:var(--up)}
+.stage .zoom button{width:36px;height:36px;border-radius:50%;border:0;background:transparent;font:600 16px var(--font);color:var(--ink);cursor:pointer}
+.bar{display:flex;align-items:center;gap:12px;background:linear-gradient(180deg,var(--navy2),var(--navy));border-radius:30px;padding:8px 8px 8px 22px;color:#fff;box-shadow:var(--navyup),0 0 40px -6px rgba(255,140,60,.5)}
+.bar .t{font-size:14px;font-weight:500}.bar .t span{display:block;font-size:12px;opacity:.6;font-weight:400}
+.bar .sp{flex:1}
+.speed{display:flex;gap:6px}
+.speed button{border:0;border-radius:20px;padding:8px 12px;font:600 13px var(--font);background:rgba(255,255,255,.08);color:rgba(255,255,255,.75);cursor:pointer}
+.speed button.on{background:#fff;color:var(--navy)}
+.send{border:0;border-radius:24px;padding:13px 22px;font:600 14px var(--font);color:var(--navy);background:linear-gradient(180deg,#fff,#e9ecf4);box-shadow:0 1px 0 #fff inset,0 6px 16px -6px rgba(0,0,0,.6);cursor:pointer;display:flex;gap:8px;align-items:center}
+.send svg{width:18px;height:18px}
+/* component sheet */
+.sheet{margin-top:54px}
+.sheet h3{font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 16px}
+.comps{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
+.comp{background:rgba(255,255,255,.55);border-radius:26px;padding:22px;box-shadow:var(--up);display:flex;flex-direction:column;align-items:center;gap:16px}
+.comp p{margin:0;font-size:12px;color:var(--dim);text-align:center}
+.vr{display:flex;gap:14px}
+.cap{width:70px;padding:10px 0;border-radius:40px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.cap button{width:50px;height:50px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;background:transparent}
+.cap.glass{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(226,230,242,.7));box-shadow:var(--up),0 0 0 5px rgba(255,255,255,.5)}
+.cap.glass button{color:var(--dim)}.cap.glass button.on{background:var(--navy);color:#fff;box-shadow:var(--navyup)}
+.cap.dark{background:linear-gradient(180deg,var(--navy2),var(--navy));box-shadow:var(--navyup),0 0 0 5px rgba(255,255,255,.5)}
+.cap.dark button{color:rgba(255,255,255,.55)}.cap.dark button.on{background:#fff;color:var(--navy);box-shadow:0 8px 18px -6px rgba(0,0,0,.6)}
+/* expanded nav: active tab melts into the panel */
+.exp{display:flex;align-items:stretch;border-radius:30px;overflow:hidden;background:linear-gradient(180deg,var(--navy2),var(--navy));box-shadow:var(--navyup);width:100%;max-width:290px}
+.exp ul{list-style:none;margin:0;padding:14px 0 14px 12px;display:flex;flex-direction:column;gap:8px;width:62%}
+.exp li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:22px;color:rgba(255,255,255,.75);font-size:14px;font-weight:500;background:rgba(255,255,255,.07);margin-right:10px;cursor:pointer}
+.exp li svg{width:18px;height:18px}
+.exp li.on{background:#fff;color:var(--navy);border-radius:22px 0 0 22px;margin-right:0;position:relative}
+.exp li.on:before,.exp li.on:after{content:"";position:absolute;right:0;width:20px;height:20px;background:transparent}
+.exp li.on:before{top:-20px;border-bottom-right-radius:20px;box-shadow:6px 6px 0 6px #fff}
+.exp li.on:after{bottom:-20px;border-top-right-radius:20px;box-shadow:6px -6px 0 6px #fff}
+.exp .pane{flex:1;background:#fff;margin:6px 6px 6px 0;border-radius:0 24px 24px 0;padding:14px;font-size:12px;color:var(--dim)}
+.pills{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.pill{border:0;border-radius:24px;padding:11px 20px;font:600 14px var(--font);cursor:pointer;background:var(--navy);color:#fff;box-shadow:var(--navyup)}
+.pill.light{background:var(--panel);color:var(--ink);box-shadow:var(--up)}
+.search{width:100%;display:flex;align-items:center;gap:10px;border-radius:26px;padding:14px 18px;background:linear-gradient(180deg,var(--navy2),var(--navy));color:rgba(255,255,255,.8);font-size:14px;box-shadow:var(--navyup),0 0 34px -4px rgba(255,150,70,.55)}
+.search svg{margin-left:auto;width:18px;height:18px}
+.inset{width:100%;display:flex;align-items:center;gap:10px;border-radius:18px;padding:12px 14px;background:var(--panel2);box-shadow:var(--in);font-size:14px;color:var(--dim)}
+.inset svg{width:18px;height:18px}
+footer{margin-top:40px;display:flex;justify-content:space-between;color:var(--dim);font-size:12px;flex-wrap:wrap;gap:8px}
+/* phone: rail becomes a bottom capsule, sidebar under the preview */
+@media (max-width:900px){
+.app{grid-template-columns:1fr;padding:12px;border-radius:28px;padding-bottom:96px}
+.rail{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);flex-direction:row;padding:0 10px;height:68px;z-index:5;gap:6px}
+.rail .sp,.rail .logo{display:none}
+.side{order:3}.main{order:2}
+.bar{flex-wrap:wrap;border-radius:24px;padding:14px}.bar .sp{display:none}.send{width:100%;justify-content:center}
+.stage{min-height:280px}.stat .n{font-size:36px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="kicker">Drawing Robot · style sample</div>
+<h1>Soft 3D, glass and glow</h1>
+<p class="sub">The app's Style and Preview steps in the new look. Buttons are live; nothing is sent to the plotter.</p>
+
+<div class="app">
+<nav class="rail" aria-label="Steps">
+<div class="logo"><svg viewBox="0 0 24 24" style="color:#fff"><path d="M4 20l6-6M14 4l6 6-9 9-4 1 1-4z"/></svg></div>
+<button aria-label="Image"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg></button>
+<button class="on" aria-label="Style"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg></button>
+<button aria-label="Preview"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+<button aria-label="Plot"><svg viewBox="0 0 24 24"><path d="M5 12l14-7-5 15-3-6z"/></svg></button>
+<span class="sp"></span>
+<button aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg></button>
+</nav>
+
+<aside class="side">
+<h2>Choose a style</h2>
+<div class="grp">Picture</div>
+<div class="modes" id="modes">
+<button class="mode"><span class="ic"><svg viewBox="0 0 24 24"><path d="M3 15c4-7 7 2 11-4s5-3 7-6M3 20c5-6 8 1 12-4s4-2 6-5"/></svg></span>Contour</button>
+<button class="mode on"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 19c3-9 6-12 9-12s3 5 1 7-5 1-4-2 5-4 10-3"/></svg></span>Line art<b>700</b></button>
+<button class="mode"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg></span>Notes</button>
+<button class="mode"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 19V6h12M6 12h9"/></svg></span>Text<b>New</b></button>
+<button class="mode"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></span>Pixel</button>
+</div>
+<div class="grp">Settings</div>
+<div class="sl"><label>Detail <span>700 px</span></label><div class="track"><i style="width:58%"></i></div></div>
+<div class="sl"><label>Contrast <span>100%</span></label><div class="track"><i style="width:50%"></i></div></div>
+<div class="grp">Pen</div>
+<div class="pens" id="pens">
+<button class="pen"><i style="background:#12a8c9"></i>Cyan</button>
+<button class="pen"><i style="background:#d6338a"></i>Magenta</button>
+<button class="pen"><i style="background:#f2c318"></i>Yellow</button>
+<button class="pen on"><i style="background:#26262b;box-shadow:0 0 0 1.5px #fff"></i>Black</button>
+</div>
+</aside>
+
+<section class="main">
+<div class="top">
+<div class="seg" id="seg"><button>Image</button><button class="on">Style</button><button>Preview</button><button>Plot</button></div>
+<button class="round" aria-label="Pen-up moves"><svg viewBox="0 0 24 24"><path d="M5 19L19 5" stroke-dasharray="3 3"/></svg></button>
+<button class="round dark" aria-label="G-code"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></button>
+</div>
+<div class="stage"><canvas id="cv"></canvas>
+<div class="stat"><div class="n"><span id="pct">0%</span><small>▲ 5×</small></div><div class="l">drawn · <span id="mm">0</span> mm of 6053</div></div>
+<div class="zoom"><button aria-label="Zoom out">−</button><button aria-label="Fit" style="font-size:12px">Fit</button><button aria-label="Zoom in">+</button></div>
+</div>
+<div class="bar">
+<div class="t">drawing.gcode<span>1 684 lines · A3 landscape</span></div><span class="sp"></span>
+<div class="speed" id="speed"><button>1×</button><button>2×</button><button class="on">5×</button><button>25×</button></div>
+<button class="send"><svg viewBox="0 0 24 24"><path d="M5 12l14-7-5 15-3-6z"/></svg>Send to plotter</button>
+</div>
+</section>
+</div>
+
+<section class="sheet">
+<h3>Buttons &amp; navigation</h3>
+<div class="comps">
+<div class="comp"><div class="vr">
+<div class="cap glass"><button><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg></button><button class="on"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg></button><button><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg></button><button><svg viewBox="0 0 24 24"><path d="M5 12l14-7-5 15-3-6z"/></svg></button></div>
+<div class="cap dark"><button><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg></button><button><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg></button><button class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg></button><button><svg viewBox="0 0 24 24"><path d="M5 12l14-7-5 15-3-6z"/></svg></button></div>
+</div><p>Step rail, glass and dark. The active step is a raised circle.</p></div>
+<div class="comp"><div class="exp"><ul id="exp">
+<li><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg>Image</li>
+<li><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>Style</li>
+<li class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg>Preview</li>
+<li><svg viewBox="0 0 24 24"><path d="M5 12l14-7-5 15-3-6z"/></svg>Plot</li>
+</ul><div class="pane">Watch it draw</div></div><p>Expanded rail. The active tab melts into the panel next to it. Tap to try.</p></div>
+<div class="comp"><div class="search">Search pens and presets<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></div>
+<div class="pills" id="pills"><button class="pill light">All</button><button class="pill">Fine</button><button class="pill">Pencil</button><button class="pill">Crayon</button></div>
+<div class="inset"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>Recessed field</div>
+<p>Navy pills raised; the light pill is selected. Fields sit sunk in.</p></div>
+</div>
+</section>
+<footer><span>Drawing Robot · A3 pen plotter</span><span>Style sample, not wired to the plotter</span></footer>
+</div>
+<script>
+(function(){
+function one(sel,cls){document.querySelectorAll(sel).forEach(function(g){g.addEventListener("click",function(e){var b=e.target.closest(cls);if(!b||!g.contains(b))return;[].forEach.call(g.querySelectorAll(cls),function(x){x.classList.toggle("on",x===b)})})})}
+one(".rail","button");one("#modes",".mode");one("#pens",".pen");one("#seg","button");one("#speed","button");one("#exp","li");one(".cap","button");
+document.getElementById("pills").addEventListener("click",function(e){var b=e.target.closest(".pill");if(!b)return;[].forEach.call(this.children,function(x){x.classList.toggle("light",x===b)})});
+// the preview: an A3 sheet with a drawing being plotted
+var cv=document.getElementById("cv"),P=[],i,t;
+for(i=0;i<=3000;i++){t=i/3000*Math.PI*2*5;var r=.9*(Math.cos(9/5*t)*.6+.4);P.push([Math.cos(t)*r,Math.sin(t)*r])}
+var prog=0,last=0;
+function draw(ts){var dt=Math.min(50,ts-last||0);last=ts;prog=(prog+dt/45000)%1;
+var R=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);if(cv.width!==Math.round(R.width*d)){cv.width=Math.round(R.width*d);cv.height=Math.round(R.height*d)}
+var g=cv.getContext("2d"),w=R.width,h=R.height;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+var sw=Math.min(w*.8,(h-40)*1.414),sh=sw/1.414,sx=(w-sw)/2+(w>700?60:0),sy=(h-sh)/2;
+g.save();g.shadowColor="rgba(20,26,51,.18)";g.shadowBlur=30;g.shadowOffsetY=10;g.fillStyle="#fff";g.beginPath();g.roundRect(sx,sy,sw,sh,8);g.fill();g.restore();
+g.strokeStyle="rgba(20,26,51,.06)";g.lineWidth=1;g.beginPath();for(var x=sx+20;x<sx+sw;x+=20){g.moveTo(x,sy);g.lineTo(x,sy+sh)}for(var y=sy+20;y<sy+sh;y+=20){g.moveTo(sx,y);g.lineTo(sx+sw,y)}g.stroke();
+var cx=sx+sw/2,cy=sy+sh/2,s=sh*.44,n=Math.floor(prog*P.length);
+g.strokeStyle="rgba(20,26,51,.08)";g.lineWidth=1;g.beginPath();P.forEach(function(q,k){k?g.lineTo(cx+q[0]*s,cy+q[1]*s):g.moveTo(cx+q[0]*s,cy+q[1]*s)});g.stroke();
+g.strokeStyle="#141a33";g.lineWidth=1.4;g.lineJoin="round";g.beginPath();for(i=0;i<n;i++){var q=P[i];i?g.lineTo(cx+q[0]*s,cy+q[1]*s):g.moveTo(cx+q[0]*s,cy+q[1]*s)}g.stroke();
+if(n){var q2=P[n-1],hx=cx+q2[0]*s,hy=cy+q2[1]*s,gr=g.createRadialGradient(hx,hy,0,hx,hy,34);gr.addColorStop(0,"rgba(255,140,60,.55)");gr.addColorStop(1,"rgba(255,140,60,0)");g.fillStyle=gr;g.beginPath();g.arc(hx,hy,34,0,7);g.fill();
+g.fillStyle="#fff";g.beginPath();g.arc(hx,hy,8,0,7);g.fill();g.fillStyle="#0f1733";g.beginPath();g.arc(hx,hy,4.5,0,7);g.fill()}
+document.getElementById("pct").textContent=Math.round(prog*100)+"%";document.getElementById("mm").textContent=Math.round(prog*6053).toLocaleString();requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
