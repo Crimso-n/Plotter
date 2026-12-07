@@ -20,3 +20,6 @@ The partition table keeps two 2 MB app slots, so web updates still work, and giv
 Build: `pio run -e xiao-esp32s3`. `esp3d-xiao-esp32s3-merged.bin` = bootloader (0x0) + partitions (0x8000)
 + boot_app0 (0xe000) + app (0x10000), merged with `esptool.py --chip esp32s3 merge_bin`. Flash it at 0x0.
 Flashing the new partition table erases anything stored on the old one.
+
+**Use `esp3d-xiao-esp32s3-merged-dio.bin`.** The QIO/80 MHz bootloader header boot-looped on a real XIAO ESP32-S3 (`rst:0x7 TG0WDT_SYS_RST … ets_loader.c 78`). The `-dio` file is the same image with the header set to DIO/40 MHz:
+`esptool --chip esp32s3 merge-bin --flash-mode dio --flash-freq 40m --flash-size 8MB -o esp3d-xiao-esp32s3-merged-dio.bin 0x0 esp3d-xiao-esp32s3-merged.bin`. Tested: boots, AP up, LittleFS 3.87 MB.
