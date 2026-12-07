@@ -1,0 +1,1 @@
+Every line is real ink. I built an A3 pen plotter and the app that drives it: it paints with four pens, swaps them itself, and turns photos, notes and Word files into drawings, sent over Wi-Fi from one offline HTML file. github.com/Crimso-n/Plotter
