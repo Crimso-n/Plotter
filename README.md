@@ -35,8 +35,8 @@
 | Y motor | YM | |
 | X endstop | X-STOP | Microswitch **COM → GND, NC → SIG** (V pin unused). Pressed = open = HIGH. A broken wire reads as "pressed", so homing stops safely instead of crashing. |
 | Y endstop | Y-STOP | same |
-| MG90S pen lift | SERVOS (PA1) | brown = GND, red = 5 V, orange = signal. |
-| XIAO ESP32-S3 | TFT header | SKR **5V → XIAO 5V**, GND → GND, SKR **TX → XIAO D7 (RX)**, SKR **RX → XIAO D6 (TX)**. Don't also power the XIAO from USB-C while it's on the 5 V pin unless you're flashing it. |
+| MG90S pen lift | Z-PROBE header, bottom 3 pins (PA1, PWR, GND) | orange = signal on PA1, red = 5 V on PWR, brown = GND on the bottom GND. Picture: `docs/servo-wiring.png`. |
+| XIAO ESP32-S3 | TFT header (picture: `docs/esp-wiring-tft.png`) | SKR **5V → XIAO 5V**, GND → GND, SKR **TX → XIAO D7 (RX)**, SKR **RX → XIAO D6 (TX)**. Don't also power the XIAO from USB-C while it's on the 5 V pin unless you're flashing it. |
 | PC | SKR USB-C | |
 
 ## Flashing
