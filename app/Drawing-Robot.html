@@ -719,21 +719,34 @@ for(var z=0;z<px.length;z++){var q=px[z],qx=q%nx;if(qx<1||qx>nx-2||q<nx||q>=N-nx
 blobLines(px,nx,x0,y0,x1,y1,cw,cw).forEach(function(pl){out.push(pl.map(function(p){return[p[0]+ox,p[1]+oy]}))})});
 return out}
 // character-sized blobs on a fine grid, each traced on its own; returns the lines and a coarse mask of where they are
-function textLines(n,g){var sw=SRC[img].c.width,nh=Math.min(3000,n*4,Math.round(sw*2));if(nh<n*1.5)return null;
+function textLines(n,g,LC){var sw=SRC[img].c.width,nh=Math.min(3000,n*4,Math.round(sw*2));if(nh<n*1.5)return null;
 var h=grid(nh),nx=h.nx,ny=h.ny,B=inkMask(nx,ny,1.5/(AW/nh)),N=nx*ny,Lb=new Int32Array(N),st=new Int32Array(N),out=[],cnt=0,i,k,x,y,
 big=Math.max(10*g.cw,9)/h.cw,small=2,MK=new Uint8Array(g.nx*g.ny),NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1];
+// lines that run into text (dimension lines) would join it into one big blob: erase the long straight
+// stretches of the coarse trace from the fine image first, as wide as the ink there really is
+var ER=LC?new Uint8Array(N):null,SG=[];if(LC)LC.forEach(function(pl){var s2=dpSimp(pl,.25);for(var q=1;q<s2.length;q++){var a=s2[q-1],b=s2[q],ax=a[0]/h.cw,ay=a[1]/h.ch,bx=b[0]/h.cw,by=b[1]/h.ch,sl=Math.hypot(bx-ax,by-ay);
+if(sl*h.cw<12)continue;var ux=(bx-ax)/sl,uy=(by-ay)/sl,th=[];
+for(var f=.05;f<.96;f+=.05)(function(f){var cx=ax+(bx-ax)*f,cy=ay+(by-ay)*f,best=0;for(var o=-3;o<=3;o++){var px=cx-uy*o,py=cy+ux*o,j=Math.round(py)*nx+Math.round(px);if(!B[j])continue;
+var c=1,d;for(d=1;d<16;d++){j=Math.round(py+ux*d)*nx+Math.round(px-uy*d);if(!B[j])break;c++}for(d=1;d<16;d++){j=Math.round(py-ux*d)*nx+Math.round(px+uy*d);if(!B[j])break;c++}best=Math.max(best,c);break}th.push(best)})(f);
+// only a real line: ink nearly all along, of an even, thin width (a row of letters has gaps and changes width)
+var ink=th.filter(function(v){return v>0}).sort(function(u,v){return u-v});if(ink.length<th.length*.9)continue;var md=ink[ink.length>>1];if(md*h.cw>1.5||ink[Math.floor(ink.length*.8)]-ink[Math.floor(ink.length*.2)]>3)continue;SG.push([a,b]);var hw=md/2+1.6,r=Math.ceil(hw),stp=Math.ceil(sl*2),t,dx,dy;
+for(t=0;t<=stp;t++){var x2=ax+(bx-ax)*t/stp,y2=ay+(by-ay)*t/stp;for(dy=-r;dy<=r;dy++)for(dx=-r;dx<=r;dx++){if(dx*dx+dy*dy>hw*hw)continue;var X3=Math.round(x2+dx),Y3=Math.round(y2+dy);if(X3>=0&&Y3>=0&&X3<nx&&Y3<ny){B[Y3*nx+X3]=0;ER[Y3*nx+X3]=1}}}}});
+// grow the erased bands by 2 px: a blob lying almost entirely in them is a sliver of the line, not a letter
+if(ER){for(k=0;k<3;k++){var E0=ER.slice();for(i=nx;i<N-nx;i++)if(!E0[i]&&(E0[i-1]||E0[i+1]||E0[i-nx]||E0[i+nx]))ER[i]=1}}
 for(i=0;i<N;i++){if(!B[i]||Lb[i])continue;var lb=++cnt,sp=0,x0=1e9,y0=1e9,x1=-1,y1=-1,px=[];st[sp++]=i;Lb[i]=lb;
 while(sp){var q=st[--sp];px.push(q);x=q%nx;y=(q/nx)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;for(k=0;k<8;k++){var j=q+NB[k];if(j>=0&&j<N&&B[j]&&!Lb[j]&&Math.abs(j%nx-x)<=1){Lb[j]=lb;st[sp++]=j}}}
 // text-sized: short in one direction (letters, or a whole word when they touch), not a long thin line
+if(ER){var inE=0;for(var z=0;z<px.length;z++)inE+=ER[px[z]];if(inE>px.length*.5)continue}
 var bw=x1-x0+1,bh=y1-y0+1,mn=Math.min(bw,bh),mx=Math.max(bw,bh);if(mn>=big||mx>=big*4||mx<small||px.length<3||(mx>=big&&mn*h.cw<1.2))continue;
 if(out.length>4000)return null;
 px.forEach(function(q){var gx=Math.min(g.nx-1,Math.floor((q%nx+.5)*h.cw/g.cw)),gy=Math.min(g.ny-1,Math.floor((((q/nx)|0)+.5)*h.ch/g.ch));MK[gy*g.nx+gx]=1});
 blobLines(px,nx,x0,y0,x1,y1,h.cw,h.ch).forEach(function(pl){out.push(pl)})}
 // grow the mask by one coarse cell so the coarse trace of the same text is dropped
 var M2=MK.slice();for(y=0;y<g.ny;y++)for(x=0;x<g.nx;x++){if(!MK[y*g.nx+x])continue;for(var v=-1;v<=1;v++)for(var u=-1;u<=1;u++){var xx=x+u,yy=y+v;if(xx>=0&&yy>=0&&xx<g.nx&&yy<g.ny)M2[yy*g.nx+xx]=1}}
-return{L:out,M:M2}}
-function lineArt(n){var g=grid(n),nx=g.nx,ny=g.ny,L=chainPix(thinB(inkMask(nx,ny),nx,ny),nx,ny,g.cw,g.ch,1.5),T=textLines(n,g);if(!T||!T.L.length)return L;
-function inT(p){var x=Math.min(nx-1,Math.floor(p[0]/g.cw)),y=Math.min(ny-1,Math.floor(p[1]/g.ch));return T.M[y*nx+x]}
+return{L:out,M:M2,S:SG}}
+function lineArt(n){var g=grid(n),nx=g.nx,ny=g.ny,L=chainPix(thinB(inkMask(nx,ny),nx,ny),nx,ny,g.cw,g.ch,1.5),T=textLines(n,g,L);if(!T||!T.L.length)return L;
+function onS(p){for(var q=0;q<T.S.length;q++){var a=T.S[q][0],b=T.S[q][1],dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l));if(Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)<.6)return true}return false}
+function inT(p){var x=Math.min(nx-1,Math.floor(p[0]/g.cw)),y=Math.min(ny-1,Math.floor(p[1]/g.ch));return T.M[y*nx+x]&&!onS(p)}
 // keep the coarse lines only where there is no text; split them where they cross it
 var res=[];L.forEach(function(pl){var cur=[];pl.forEach(function(p){if(inT(p)){if(cur.length>1)res.push(cur);cur=[]}else cur.push(p)});if(cur.length>1)res.push(cur)});
 return res.filter(function(pl){var s2=0;for(var k=1;k<pl.length;k++)s2+=Math.hypot(pl[k][0]-pl[k-1][0],pl[k][1]-pl[k-1][1]);return s2>=1.5}).concat(T.L)}
