@@ -10,10 +10,10 @@
 <meta name="apple-mobile-web-app-title" content="Drawing Robot">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%233b322c'/%3E%3Ctext x='50' y='68' font-size='56' text-anchor='middle'%3E%E2%9C%8F%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href='data:application/manifest+json,{"name":"Drawing Robot","short_name":"Drawing Robot","display":"standalone","background_color":"#1e1917","theme_color":"#1e1917","start_url":"."}'>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root,:root[data-theme="light"]{--bg:#EDF0F2;--panel:#FFFFFF;--ink:#1D2125;--pencil:#5B646C;--rule:#D3D8DC;--accent:#0B7FA6;--on-accent:#FFFFFF;--sel:#1D2125;--on-sel:#FFFFFF;--paper:#FFFFFF;--dot:rgba(29,33,37,.14);--mute:var(--pencil);--danger:#B42318;--soft:#F5F7F8;color-scheme:light}
-:root[data-theme="dark"]{--bg:#14171A;--panel:#1B1F23;--ink:#E6E9EB;--pencil:#9AA3AA;--rule:#2C3237;--accent:#3BB4D8;--on-accent:#14171A;--sel:#E6E9EB;--on-sel:#14171A;--paper:#F2F2EE;--dot:rgba(29,33,37,.16);--danger:#F97066;--soft:#22272C;color-scheme:dark}
+:root,:root[data-theme="light"]{--bg:#E9EBF1;--panel:#F4F5F9;--ink:#141A33;--pencil:#5A5F75;--rule:#D9DCE6;--accent:#0F1733;--on-accent:#FFFFFF;--sel:#0F1733;--on-sel:#FFFFFF;--paper:#FFFFFF;--dot:rgba(20,26,51,.14);--mute:var(--pencil);--danger:#B42318;--soft:#E6E9F0;color-scheme:light}
+:root[data-theme="dark"]{--bg:#0C0F1C;--panel:#161A2C;--ink:#E8EAF3;--pencil:#9AA0B8;--rule:#2A2F47;--accent:#E8EAF3;--on-accent:#0F1733;--sel:#E8EAF3;--on-sel:#0F1733;--paper:#F2F2EE;--dot:rgba(29,33,37,.16);--danger:#F97066;--soft:#11152A;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -227,6 +227,81 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
  .in{inset:24px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important}}
+
+/* ---- soft 3D theme: raised frosted panels, navy pills, sunken controls, a warm glow behind the work ---- */
+:root,:root[data-theme="light"]{--navy2:#1C2650;--glow:rgba(255,150,80,.30);--hi:rgba(255,255,255,.95);--lo:rgba(20,26,51,.06);--drop:rgba(20,26,51,.22);--white:#FFFFFF;
+--up:0 1px 0 var(--hi) inset,0 -1px 0 var(--lo) inset,0 10px 24px -12px var(--drop),0 2px 4px rgba(20,26,51,.05);
+--in:inset 0 2px 5px rgba(20,26,51,.11),inset 0 -1px 0 var(--hi);--pill:0 1px 0 rgba(255,255,255,.18) inset,0 8px 18px -8px rgba(15,23,51,.55),0 2px 3px rgba(15,23,51,.25)}
+:root[data-theme="dark"]{--navy2:#F4F5FA;--glow:rgba(255,130,60,.16);--hi:rgba(255,255,255,.07);--lo:rgba(0,0,0,.4);--drop:rgba(0,0,0,.7);--white:#1E2338;
+--in:inset 0 2px 6px rgba(0,0,0,.5),inset 0 -1px 0 rgba(255,255,255,.05);--pill:0 1px 0 rgba(255,255,255,.6) inset,0 8px 18px -8px rgba(0,0,0,.8)}
+body{font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(60% 45% at 50% 108%,var(--glow),transparent 70%),radial-gradient(50% 40% at 85% -10%,var(--hi),transparent 70%),var(--bg);background-attachment:fixed}
+h2{letter-spacing:-.02em}
+.top{background:transparent;border-bottom:0}
+.ib{border-radius:50%}.ib:hover{background:var(--panel);box-shadow:var(--up)}.ib.on{background:var(--panel);color:var(--ink);box-shadow:var(--up)}
+/* steps: one raised pill, the current step a white raised pill */
+.steps{margin:0 8px 4px;padding:4px;border:0;border-radius:28px;background:var(--panel);box-shadow:var(--up);gap:4px}
+.steps button{border:0;border-radius:24px;min-height:44px;transition:color .15s,background .15s}
+.steps button[aria-current="step"]{color:var(--ink);background:var(--white);box-shadow:var(--up);border:0}
+.steps button[aria-current="step"] .n{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+/* panels float on the desk */
+.work{padding:4px 8px 8px;gap:8px}
+.ctl,.side,.sheet{background:var(--panel);border:0;border-radius:24px;box-shadow:var(--up);overflow:hidden}
+.stagecol{border-radius:24px;box-shadow:var(--in);overflow:hidden}
+.pfoot{border-top:0}
+/* buttons */
+.primary,.big{border-radius:24px;background:linear-gradient(180deg,var(--navy2),var(--accent));box-shadow:var(--pill),0 10px 28px -10px var(--glow)}
+:root[data-theme="dark"] .primary,:root[data-theme="dark"] .big{background:linear-gradient(180deg,#FFFFFF,var(--accent))}
+.secondary,.big.alt{border-radius:24px;border:0;background:var(--white);box-shadow:var(--up)}
+.secondary:hover,.big.alt:hover{border-color:transparent;filter:brightness(1.02)}
+.icon-btn{border:0;border-radius:50%;background:var(--white);box-shadow:var(--up)}.icon-btn.lg{border-radius:18px}
+.icon-btn.on{background:var(--accent);color:var(--on-accent);box-shadow:var(--pill)}
+/* segmented: a sunken track, the choice a raised navy pill */
+.seg{border:0;border-radius:24px;padding:4px;gap:4px;background:var(--soft);box-shadow:var(--in)}
+.seg button{border-radius:20px}
+.seg button.on{background:var(--accent);color:var(--on-accent);box-shadow:var(--pill)}
+/* cards */
+.th,.mc,.pgrid button,.shapes button{border:0;border-radius:18px;background:var(--white);box-shadow:var(--up)}
+.th.on,.mc.on,.pgrid button.on{box-shadow:var(--up),0 0 0 2px var(--accent);color:var(--ink)}
+.mc{padding:14px 6px}
+.mc.on svg{color:var(--accent)}
+.plist,.stats,.xgrid,.pbox,.mach{border:0;border-radius:18px;background:var(--white);box-shadow:var(--up)}
+.prow,.stat,.xt{border-color:var(--rule)}
+.pen{border:0;border-radius:20px;background:var(--white);box-shadow:var(--up)}
+.pen.on{background:var(--accent);color:var(--on-accent);box-shadow:var(--pill)}
+.pk button.on{box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--accent)}
+.play{background:linear-gradient(180deg,var(--navy2),var(--accent));box-shadow:var(--pill),0 10px 26px -10px var(--glow)}
+:root[data-theme="dark"] .play{background:linear-gradient(180deg,#FFFFFF,var(--accent))}
+/* sliders: sunken track, raised white knob */
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:12px;background:var(--soft);box-shadow:var(--in)}
+input[type=range]::-moz-range-track{height:12px;border-radius:12px;background:var(--soft);box-shadow:var(--in)}
+input[type=range]::-moz-range-progress{height:12px;border-radius:12px;background:var(--accent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-6px;border-radius:50%;background:#FFFFFF;border:0;box-shadow:0 1px 0 #fff inset,0 3px 8px rgba(15,23,51,.35),0 0 0 2px var(--accent)}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#FFFFFF;border:0;box-shadow:0 3px 8px rgba(15,23,51,.35),0 0 0 2px var(--accent)}
+/* toggles */
+.tg::before{background:var(--soft);box-shadow:var(--in)}.tg.on::before{background:var(--accent);box-shadow:var(--pill)}
+.tg::after{background:#FFFFFF;box-shadow:0 2px 4px rgba(15,23,51,.35)}
+/* fields: sunk in */
+.field,#txtIn,.lpen input[type=color]{border:0;border-radius:14px;background:var(--soft);box-shadow:var(--in)}
+/* preview extras */
+.zbar{border:0;border-radius:24px;background:var(--white);box-shadow:var(--up);padding:2px}
+.zbar button{border-radius:20px}.zbar button+button{border-left:0}
+.fbtn{border:0;border-radius:18px;background:var(--soft);box-shadow:var(--in)}.fbtn.on{background:var(--accent);color:var(--on-accent);box-shadow:var(--pill)}
+.gl{border-radius:10px}.gl.on{background:var(--accent);color:var(--on-accent)}
+.sh{border-bottom-color:var(--rule)}
+/* drawer and toast */
+.drawer{border:0;border-radius:24px 0 0 24px;box-shadow:-20px 0 50px -20px var(--drop)}
+.dhead{border-bottom:0}
+.toast{border-radius:24px;background:var(--accent);color:var(--on-accent);box-shadow:var(--pill)}
+@media (max-width:1023.98px){
+ .app[data-step="preview"] .side.open,.app[data-step="plot"] .side.open{border-radius:24px 24px 0 0;border-top:0;box-shadow:0 -20px 50px -20px var(--drop)}
+}
+@media (min-width:1024px){
+ .work{padding:4px 16px 16px;gap:16px}
+ .steps{top:6px;height:auto;width:600px;margin:0}
+ .steps button{min-height:44px}
+ .ctl{border-right:0}.side{border-left:0}
+}
 </style>
 </head>
 <body>
@@ -742,7 +817,7 @@ for(var gx=Math.ceil(VX/10)*10;gx<=VX+VW;gx+=10){s.moveTo(Math.round(X(gx))+.5,0
 for(var gy=Math.ceil(VY/10)*10;gy<=VY+VH;gy+=10){s.moveTo(0,Math.round(Y(gy))+.5);s.lineTo(W,Math.round(Y(gy))+.5)}
 s.stroke();s.globalAlpha=1;
 // rulers: top along the sheet, left beyond the rack. 10 mm minor, 50 mm major + label
-s.strokeStyle=PC;s.fillStyle=PC;s.lineWidth=1;s.font="500 "+Math.max(9,3.4*sc)+"px 'Instrument Sans',system-ui,sans-serif";
+s.strokeStyle=PC;s.fillStyle=PC;s.lineWidth=1;s.font="500 "+Math.max(9,3.4*sc)+"px 'Inter',system-ui,sans-serif";
 s.beginPath();
 for(var t=0;t<=SHW;t+=10){var L=t%50?3:6,xx=Math.round(X(t))+.5;s.moveTo(xx,Y(-3));s.lineTo(xx,Y(-3-L))}
 s.moveTo(X(0),Math.round(Y(-3))+.5);s.lineTo(X(SHW),Math.round(Y(-3))+.5);
@@ -756,7 +831,7 @@ s.save();s.strokeStyle=RU;s.lineWidth=1;s.setLineDash([6,5]);rr(s,X(0),Y(0),BW*s
 var rx=slotX()-17,ry0=slotY(0)-24,rh=3*RK.pitch+48;
 s.fillStyle=PN;rr(s,X(rx),Y(ry0),32*sc,rh*sc,3*sc);s.fill();s.strokeStyle=RU;s.lineWidth=1;s.stroke();
 for(i=0;i<4;i++){s.fillStyle=RU;rr(s,X(slotX()-7),Y(slotY(i)-13),14*sc,26*sc,2*sc);s.fill();
-s.fillStyle=PC;s.font="500 "+Math.max(9,4.6*sc)+"px 'Instrument Sans',system-ui,sans-serif";s.textAlign="center";s.textBaseline="alphabetic";s.fillText("T"+(i+1),X(slotX()),Y(slotY(i)-15.5))}
+s.fillStyle=PC;s.font="500 "+Math.max(9,4.6*sc)+"px 'Inter',system-ui,sans-serif";s.textAlign="center";s.textBaseline="alphabetic";s.fillText("T"+(i+1),X(slotX()),Y(slotY(i)-15.5))}
 // the sheet: the only shadow on the page
 s.save();s.shadowColor="rgba(29,33,37,.22)";s.shadowBlur=W*.02;s.shadowOffsetY=W*.004;s.fillStyle=css("--paper");s.fillRect(X(0),Y(0),SHW*sc,SHH*sc);s.restore();
 layers();dirty=true}
