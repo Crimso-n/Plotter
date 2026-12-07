@@ -33,10 +33,10 @@ async function until(page, fn, ms) { const t0 = Date.now(); let v; while (Date.n
 
   // pause: stream paused, then pen lifted after the queued moves finish
   await page.click('#lvPause');
-  await until(page, async () => cmds(m).some(c => c.startsWith('M280')), 3000);
+  await until(page, async () => cmds(m).includes('M280 P0 S-1'), 3000);
   let c = cmds(m), ip = c.indexOf('[ESP701]action=PAUSE');
   const up = await page.evaluate(() => __t.MK.up), dn = await page.evaluate(() => __t.MK.dn);
-  check('livePause: pauses the stream, waits for the moves, lifts the pen', ip >= 0 && c[ip + 1] === 'M400' && c[ip + 2] === 'M280 P0 S' + up, c.slice(ip).join(' , '));
+  check('livePause: pauses the stream, waits for the moves, lifts the pen, servo off', ip >= 0 && c[ip + 1] === 'M400' && c[ip + 2] === 'M280 P0 S' + up && /^G4 P/.test(c[ip + 3]) && c[ip + 4] === 'M280 P0 S-1', c.slice(ip).join(' , '));
   check('livePause: button now reads Resume', (await txt(page, '#lvPause')) === 'Resume', await txt(page, '#lvPause'));
   await until(page, async () => /^Paused/.test(await txt(page, '#lvState')), 2000);
   check('livePause: state says paused', /^Paused/.test(await txt(page, '#lvState')), await txt(page, '#lvState'));
@@ -45,8 +45,8 @@ async function until(page, fn, ms) { const t0 = Date.now(); let v; while (Date.n
   await page.click('#lvPause');
   await until(page, async () => cmds(m).includes('[ESP701]action=RESUME'), 3000);
   c = cmds(m); const ir = c.indexOf('[ESP701]action=RESUME');
-  const before = c.slice(ip + 3, ir);
-  check('liveResume: puts the pen back down if it was down, then resumes', wasDown ? before[0] === 'M280 P0 S' + dn && /^G4 P\d+/.test(before[1]) : before.length === 0, 'down=' + wasDown + ' : ' + before.join(' , '));
+  const before = c.slice(ip + 5, ir);
+  check('liveResume: puts the pen back down if it was down, then resumes', wasDown ? before[0] === 'M280 P0 S' + dn && /^G4 P\d+/.test(before[1]) && before[2] === 'M280 P0 S-1' : before.length === 0, 'down=' + wasDown + ' : ' + before.join(' , '));
   check('liveResume: button reads Pause again', (await txt(page, '#lvPause')) === 'Pause', await txt(page, '#lvPause'));
 
   // done

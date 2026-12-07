@@ -471,7 +471,9 @@ var MK={up:90,dn:30,wait:150,side:15,swap:15,trav:120,out:1,host:"esp3d.local"};
 try{var pm0=JSON.parse(localStorage.getItem("pm")||"{}");for(var q in pm0)if(q in MK)MK[q]=pm0[q]}catch(e){}
 function mkSave(){try{localStorage.setItem("pm",JSON.stringify(MK))}catch(e){}}
 function marlin(G,src){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX());
-function P(d){if(pen===d)return;o.push("M280 P0 S"+(d?MK.dn:MK.up)+(d?" ; pen down":" ; pen up"));o.push("G4 P"+MK.wait);pen=d}
+// M400 first: Marlin moves the servo as soon as it reads M280, while queued moves are still running.
+// S-1 after the wait switches the servo off, so it does not jitter while the steppers run; its gears hold the pen.
+function P(d){if(pen===d)return;o.push("M400","M280 P0 S"+(d?MK.dn:MK.up),"G4 P"+MK.wait,"M280 P0 S-1");pen=d}
 function Y(i,s){return f(slotY(i)+(s?MK.side:0))}
 var lastF=null;function mv(cmd,F){o.push(cmd+(F!==lastF?" F"+F:""));lastF=F}
 o.push("; Drawing Robot -> Marlin, pen up S"+MK.up+" down S"+MK.dn+", L-slot side "+MK.side+" mm");
@@ -1110,8 +1112,8 @@ $("#lvState").textContent=LV.msg||(LV.lost?"Lost contact with the plotter. Tryin
 var end=/stop|done|err/.test(LV.st);$("#lvBtns").hidden=end;
 $("#lvPause").firstChild.textContent=LV.user==="pause"?"Resume":"Pause";$("#lvStop").firstChild.textContent=LV.arm?"Tap again to stop":"Stop"}
 $("#lvPause").onclick=function(){if(!LV)return;var h=LV.host,me=LV;function c(x){return function(){return lget(h,x)}}function bad(){me.lost=1;liveShow()}
-if(me.user!=="pause"){me.down=liveDown();me.user="pause";me.st="pause";liveShow();c("[ESP701]action=PAUSE")().then(c("M400")).then(c("M280 P0 S"+MK.up)).catch(bad)}
-else{me.user=null;me.st="run";liveShow();(me.down?c("M280 P0 S"+MK.dn)().then(c("G4 P"+MK.wait)):Promise.resolve()).then(c("[ESP701]action=RESUME")).catch(bad)}};
+if(me.user!=="pause"){me.down=liveDown();me.user="pause";me.st="pause";liveShow();c("[ESP701]action=PAUSE")().then(c("M400")).then(c("M280 P0 S"+MK.up)).then(c("G4 P"+MK.wait)).then(c("M280 P0 S-1")).catch(bad)}
+else{me.user=null;me.st="run";liveShow();(me.down?c("M280 P0 S"+MK.dn)().then(c("G4 P"+MK.wait)).then(c("M280 P0 S-1")):Promise.resolve()).then(c("[ESP701]action=RESUME")).catch(bad)}};
 $("#lvStop").onclick=function(){if(!LV)return;var me=LV,h=me.host;function c(x){return function(){return lget(h,x)}}
 if(!me.arm){me.arm=1;liveShow();setTimeout(function(){if(me.arm){me.arm=0;if(LV===me)liveShow()}},3000);return}
 me.arm=0;liveEnd("stop");c("[ESP701]action=ABORT")().then(c("M410")).then(c("M280 P0 S"+MK.up)).then(c("M84")).catch(function(){me.msg="Couldn't reach the plotter to stop it. Use Quick Stop on its own page.";if(LV===me)liveShow()})};

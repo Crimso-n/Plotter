@@ -50,7 +50,7 @@ patch(cfg, {
     'X_MAX_POS': 'X_BED_SIZE',
     'Y_MAX_POS': 'Y_BED_SIZE',
     'HOMING_FEEDRATE_MM_M': '{ (40*60), (40*60) }',
-    'NUM_SERVOS': '1',         # MG90S pen lift on the SERVOS header (PA1): M280 P0 S<angle>
+    'NUM_SERVOS': '1',         # MG90S pen lift on the Z-PROBE header (PA1): M280 P0 S<angle>
 }, [
     'Z_DRIVER_TYPE', 'E0_DRIVER_TYPE', 'USE_ZMIN_PLUG', 'Z_MIN_ENDSTOP_INVERTING',
     'Z_MAX_POS', 'INVERT_Z_DIR', 'Z_MIN_POS',

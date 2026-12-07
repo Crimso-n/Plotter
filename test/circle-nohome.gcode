@@ -2,12 +2,16 @@
 ; Before starting: motors off (M84), push the pen holder by hand to the paper's top-left corner.
 G21 ; mm
 G90 ; absolute
+M400
 M280 P0 S90 ; pen up
 G4 P300
+M280 P0 S-1 ; servo off
 G92 X0 Y0 ; this spot = paper top-left corner
 G0 X100.0 Y60.0 F3000
+M400
 M280 P0 S30 ; pen down
 G4 P300
+M280 P0 S-1 ; servo off
 G1 X100.0 Y61.4 F1200
 G1 X99.9 Y62.8
 G1 X99.8 Y64.2
@@ -188,8 +192,10 @@ G1 X99.8 Y55.8
 G1 X99.9 Y57.2
 G1 X100.0 Y58.6
 G1 X100.0 Y60.0
+M400
 M280 P0 S90 ; pen up
 G4 P300
+M280 P0 S-1 ; servo off
 G0 X0 Y0 F3000
 M400
 M84 ; motors off

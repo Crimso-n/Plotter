@@ -71,7 +71,7 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 - `stepsPerMm()` must show 80 to match the firmware.
 
 **G-code output:**
-- `marlin(G)` turns the app's `G0` (pen up) / `G1` (pen down) plus `M6 Tn` into Marlin code. It does modal feedrates, emits `M280` only when the pen state changes, and expands every pen swap into L-slot moves.
+- `marlin(G)` turns the app's `G0` (pen up) / `G1` (pen down) plus `M6 Tn` into Marlin code. It does modal feedrates, emits `M280` only when the pen state changes, and expands every pen swap into L-slot moves. Each pen move is `M400`, `M280 P0 S<angle>`, `G4 P<wait>`, `M280 P0 S-1`: Marlin runs M280 as soon as it reads it (no planner sync), so M400 makes the queued moves finish first, and S-1 switches the servo off afterwards so it doesn't jitter while the steppers run (the gears hold the pen). `DEACTIVATE_SERVOS_AFTER_MOVE` can't be used: Marlin only allows it with a probe or tool changer.
 - `outG()` picks Marlin output when *Export for Marlin* is on.
 
 **Sending:** `sendToPlotter(host, name, text, onState)` runs these checks in order:
@@ -83,12 +83,12 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 
 Every failure has its own user-facing message, and the tests assert those messages word for word.
 
-**Live monitor** (`LV`): after a successful send, `liveStart()` polls `[ESP701]json` every `LVMS` ms. ESP3D reports `processed`/`total` bytes of the file; `marlin(G,src)` records which G line made each output line, and `liveMap()` turns bytes into a line and that line into a preview distance, and the frame loop glides the preview toward that target (`LV.tgt`) at the pen's recent speed (`LV.vel`), never past 1.2 polls ahead and never backwards unless it is more than 5 % off. Pause = `[ESP701]action=PAUSE`, `M400`, pen up (remembers if the pen was down and lowers it before `RESUME`). Stop takes two taps: `ABORT`, `M410`, pen up, `M84`. Opening the Plot step probes for a running job (`liveAttach()`); the preview follows only if the current G-code is the same size as the job. The dot runs a few moves ahead of the real pen (Marlin's queue).
+**Live monitor** (`LV`): after a successful send, `liveStart()` polls `[ESP701]json` every `LVMS` ms. ESP3D reports `processed`/`total` bytes of the file; `marlin(G,src)` records which G line made each output line, and `liveMap()` turns bytes into a line and that line into a preview distance, and the frame loop glides the preview toward that target (`LV.tgt`) at the pen's recent speed (`LV.vel`), never past 1.2 polls ahead and never backwards unless it is more than 5 % off. Pause = `[ESP701]action=PAUSE`, `M400`, pen up, servo off (remembers if the pen was down and lowers it before `RESUME`). Stop takes two taps: `ABORT`, `M410`, pen up, `M84`. Opening the Plot step probes for a running job (`liveAttach()`); the preview follows only if the current G-code is the same size as the job. The dot runs a few moves ahead of the real pen (Marlin's queue).
 
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 148: export 6, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21.
+- Run the tests after any app change. All must pass. Current total is 149: export 7, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21.
   ```bash
   node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js && node tests/test-text.js && node tests/test-live.js
   ```
