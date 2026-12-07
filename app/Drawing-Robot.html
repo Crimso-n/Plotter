@@ -147,7 +147,10 @@ input[type=range]{width:100%;accent-color:var(--accent);height:44px;margin:0}
 .mach{display:flex;align-items:center;gap:8px;border:1px solid var(--rule);border-radius:10px;padding:8px 8px 8px 12px}
 .mach>div{flex:1;min-width:0}.mach b{display:block;font-size:14px;font-weight:600}.mach span{font-size:12px;color:var(--pencil)}
 .num{min-width:48px;text-align:center;font-variant-numeric:tabular-nums;font-size:14px}
-.xb{display:flex;gap:8px}.xb>button{flex:1}
+.xb{display:flex;gap:8px}
+.live{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:16px;background:var(--panel)}.live[hidden],#lvBtns[hidden]{display:none}
+.lvbar{height:10px;border-radius:6px;background:var(--rule);overflow:hidden}.lvbar i{display:block;height:100%;width:0;background:var(--accent);border-radius:6px;transition:width .4s}
+.lvrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.lvrow b{font-size:22px;font-variant-numeric:tabular-nums}.lvrow span{font-size:13px;color:var(--pencil)}.xb>button{flex:1}
 .state{margin:0;min-height:22px;font-size:14px;color:var(--ink)}
 
 /* G-code list */
@@ -407,6 +410,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 <div><h2 id="h-plot">Send it to the plotter</h2><p class="help">Load paper and pens, then start the job</p></div>
 <div class="xgrid" id="xgrid"></div>
 <p class="state" id="sendState" role="status" aria-live="polite"></p>
+<div class="live" id="live" hidden><div class="lvbar"><i id="lvFill"></i></div><div class="lvrow"><b id="lvPct">0%</b><span id="lvTime"></span></div><p class="state" id="lvState" role="status" aria-live="polite"></p><div class="xb" id="lvBtns"><button class="secondary" id="lvPause"><span>Pause</span></button><button class="secondary" id="lvStop"><span>Stop</span></button></div></div>
 <div class="xb"><button class="secondary" id="send"><span>Save .gcode</span></button><button class="secondary" id="copy"><span>Copy G-code</span></button></div>
 </div>
 <div class="pfoot"><button class="primary" id="plotSend"><span>Send to plotter</span></button></div>
@@ -466,13 +470,15 @@ function toM(x,y){if(!PAP.port)return[x,y];return PAP.turn==="cw"?[AH-y,x]:[y,AW
 var MK={up:90,dn:30,wait:150,side:15,swap:15,trav:120,out:1,host:"esp3d.local"};
 try{var pm0=JSON.parse(localStorage.getItem("pm")||"{}");for(var q in pm0)if(q in MK)MK[q]=pm0[q]}catch(e){}
 function mkSave(){try{localStorage.setItem("pm",JSON.stringify(MK))}catch(e){}}
-function marlin(G){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX());
+function marlin(G,src){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX());
 function P(d){if(pen===d)return;o.push("M280 P0 S"+(d?MK.dn:MK.up)+(d?" ; pen down":" ; pen up"));o.push("G4 P"+MK.wait);pen=d}
 function Y(i,s){return f(slotY(i)+(s?MK.side:0))}
 var lastF=null;function mv(cmd,F){o.push(cmd+(F!==lastF?" F"+F:""));lastF=F}
 o.push("; Drawing Robot -> Marlin, pen up S"+MK.up+" down S"+MK.dn+", L-slot side "+MK.side+" mm");
 o.push("G21 ; mm","G90 ; absolute");P(false);o.push("G28 X Y ; home");lastF=null;
-G.forEach(function(l){var c=l.split(";")[0].trim(),m;
+if(src)while(src.length<o.length)src.push(-1);
+G.forEach(function(l,gi){one(l);if(src)while(src.length<o.length)src.push(gi)});return o;
+function one(l){var c=l.split(";")[0].trim(),m;
 if(!c){if(l.charAt(0)===";")o.push(l);return}
 if(/^G21|^G90/.test(c))return;
 if((m=/^G([01]) X(-?[\d.]+) Y(-?[\d.]+)/.exec(c))){var d=m[1]==="1";P(d);mv("G"+m[1]+" X"+m[2]+" Y"+m[3],d?F1:F0);return}
@@ -482,7 +488,7 @@ mv("G1 X"+sx+" Y"+Y(i),Fs);mv("G1 Y"+Y(i,1),Fs);mv("G1 X"+dx,Fs);tool=i}
 else if(tool>=0){var j=tool;o.push("; park T"+(j+1)+": in through the L opening, slide back, pull clamp off");lastF=null;
 mv("G0 X"+dx+" Y"+Y(j,1),F0);mv("G1 X"+sx,Fs);mv("G1 Y"+Y(j),Fs);mv("G1 X"+dx,Fs);tool=-1}return}
 if(/^M30/.test(c)){P(false);o.push("M400","M84 ; motors off","; done");return}
-o.push(l)});return o}
+o.push(l)}}
 function outG(){return MK.out?marlin(G):G}
 function grid(n){var cw=AW/n,ny=Math.max(1,Math.round(AH/cw));return{nx:n,ny:ny,cw:cw,ch:AH/ny}}
 var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320],line:[150,1200],notes:[800,3000]},det={notes:2000,contour:160,pixel:60,circles:80,cc:160,line:700},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
@@ -921,7 +927,7 @@ var tt2;function toast(t){var e=$("#toast");e.textContent=t;e.classList.add("sho
 // ---- steps: image > style > preview > plot, settings drawer
 var step="image",useShapes=false,setOpen=false,STEPS=["image","style","preview","plot"];
 function stageView(){return(step==="preview"||step==="plot")?"out":useShapes?"shapes":"in"}
-function go(n){if(n==="import"||n==="design")n="image";if(n==="slice"||n==="tools")n="style";if(n==="export")n="plot";if(n==="settings"){openSet();return}if(STEPS.indexOf(n)<0)n="image";
+function go(n){if(n==="import"||n==="design")n="image";if(n==="slice"||n==="tools")n="style";if(n==="export")n="plot";if(n==="settings"){openSet();return}if(STEPS.indexOf(n)<0)n="image";if(n==="plot"&&(!LV||/stop|done|err/.test(LV.st)))setTimeout(liveAttach,0);
 step=n;cur=n;var app=$("#app"),v=stageView(),k=STEPS.indexOf(n),pv=v==="out";app.dataset.step=n;app.dataset.view=v;
 $$("#steps button").forEach(function(b,i){if(i===k)b.setAttribute("aria-current","step");else b.removeAttribute("aria-current");b.classList.toggle("done",i<k)});
 $("#s-slice").hidden=useShapes;lastSub="";
@@ -1014,7 +1020,7 @@ var rb=document.createElement("button");rb.className="secondary reset";rb.textCo
 function bigWarn(){if(G.length>500000)toast("Very large program: "+Math.round(G.length/1000)+"k G-code lines, about "+fm(est())+". Lower the detail if playback is slow");else if(est()>7200)toast("Long job: about "+fm(est())+" on the machine")}
 function paperLabel(){return PAP.sz+" "+(PAP.port?"portrait":"landscape")+" · "+SHW+" × "+SHH+" mm"}
 function pillUpdate(){paperUI()}
-function invalidate(){var ss=$("#sendState");if(ss)ss.textContent="";M=[];G=[];STAT={};tot=1;dist=0;lastRep=-1;curLine=-1;spc.style.height="0px";$("#xgrid").innerHTML="";$("#gcount").textContent="";playing=false;icon();layers();dirty=true;paint()}
+function invalidate(){var ss=$("#sendState");if(ss)ss.textContent="";if(LV)LV.map=null;M=[];G=[];STAT={};tot=1;dist=0;lastRep=-1;curLine=-1;spc.style.height="0px";$("#xgrid").innerHTML="";$("#gcount").textContent="";playing=false;icon();layers();dirty=true;paint()}
 function rkChange(){save();invalidate();if(isV("preview"))build();if(isV("settings"))setUI()}
 function setPaper(){setSheet();save();invalidate();rebuildMaps();thumbs();drawImport();dpaint();if(isV("preview"))build();srcUI();pillUpdate();if(isV("settings"))setUI();toast("Paper "+paperLabel())}
 function paperUI(){var B=$("#paperBox");if(!B)return;B.innerHTML='<p class="glabel">Paper</p>';
@@ -1061,7 +1067,49 @@ function syncPressed(){$$(".seg button,button.tg,#trav").forEach(function(b){var
 new MutationObserver(function(ms){for(var i=0;i<ms.length;i++)if(ms[i].type==="childList"||ms[i].target.tagName==="BUTTON"){syncPressed();return}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 $("#plotSend").onclick=function(){var b=this,st=$("#sendState");function S(t){st.textContent=t}
 if(!G.length){S("Slice something first");return}
-b.disabled=true;sendToPlotter(MK.host,"drawing.gcode",marlin(G).join("\n"),S).then(function(){b.disabled=false})};
+b.disabled=true;var src=[],ls=marlin(G,src);sendToPlotter(MK.host,"drawing.gcode",ls.join("\n"),S).then(function(ok){b.disabled=false;if(ok)liveStart(plotHost(MK.host),liveMap(ls,src))})};
+// ---- live monitor: follows the job on the plotter through ESP3D's [ESP701]json (bytes sent of the file)
+var LV=null,LVMS=1000,lvTm=0;
+function lget(h,c){return new Promise(function(ok,no){var x=new XMLHttpRequest();x.open("GET","http://"+h+"/command?cmd="+encodeURIComponent(c));x.timeout=5000;x.onload=function(){if(x.status>=200&&x.status<300)ok(x.responseText);else no()};x.onerror=x.ontimeout=function(){no()};x.send()})}
+function liveMap(ls,src){var off=new Float64Array(ls.length),b=0,i,l,ld=new Float64Array(G.length),te=new TextEncoder();
+for(i=0;i<ls.length;i++){l=ls[i];b+=(/[^\x00-\x7f]/.test(l)?te.encode(l).length:l.length)+1;off[i]=b}
+M.forEach(function(m){if(m.line>=0&&m.line<ld.length)ld[m.line]=Math.max(ld[m.line],m.s+m.l)});
+for(i=1;i<ld.length;i++)ld[i]=Math.max(ld[i],ld[i-1]);return{ls:ls,src:src,off:off,ld:ld,size:Math.max(0,b-1)}}
+function liveHalt(){clearTimeout(lvTm);lvTm=0}
+function liveNext(ms){liveHalt();lvTm=setTimeout(livePoll,ms)}
+function setDist(d){if(!M.length)return;playing=false;icon();if(d===dist)return;var o=dist;dist=d;if(d>o&&W)stroke(trail.getContext("2d"),tt.getContext("2d"),o,d);else layers();dirty=true}
+function liveStart(h,map){LV={host:h,map:map,st:"run",p:0,total:map.size,s0:null};setDist(0);liveShow();liveNext(LVMS)}
+function liveAttach(){liveHalt();LV={host:plotHost(MK.host),map:null,st:"probe",p:0,total:0,s0:null};liveShow();liveNext(0)}
+function liveAt(pr){var mp=LV.map;LV.p=pr;if(!LV.s0||pr<LV.s0[0])LV.s0=[pr,Date.now()];if(!mp)return;
+var lo=0,hi=mp.off.length-1,mid;while(lo<hi){mid=(lo+hi)>>1;if(mp.off[mid]>=pr)hi=mid;else lo=mid+1}LV.k=lo;
+var gi=lo>0?mp.src[lo-1]:-1;setDist(pr>=mp.size?tot:gi>=0?mp.ld[gi]:0)}
+function liveDown(){var mp=LV.map;if(!mp)return false;for(var i=Math.min(LV.k||0,mp.ls.length)-1;i>=0;i--){var m=/^M280 P0 S(\d+)/.exec(mp.ls[i]);if(m)return+m[1]===MK.dn}return false}
+function liveEnd(st,msg){liveHalt();LV.st=st;LV.msg=msg||"";LV.lost=0;if(st==="done"){LV.p=LV.total;if(LV.map)setDist(tot)}liveShow()}
+function livePoll(){if(!LV)return;var me=LV;lget(me.host,"[ESP701]json").then(function(t){if(LV!==me||/stop|done|err/.test(me.st))return;
+var j=null;try{j=JSON.parse(t)}catch(e){}var d=j?j.data:String(t).trim();me.lost=0;
+if(j&&j.status==="error"){liveEnd("err","The plotter stopped with error "+(d&&d.code||"?")+".");return}
+if(d&&typeof d==="object"&&/processing/.test(d.status)){var T=+d.total||0;
+if(!me.map&&!me.tried&&G.length&&M.length){me.tried=1;var src=[],ls=marlin(G,src),mp=liveMap(ls,src);if(mp.size===T)me.map=mp}
+me.total=T;if(me.st==="probe")me.st="run";if(me.user!=="pause")me.st="run";liveAt(+d.processed||0)}
+else if(/^pause/i.test(d))me.st="pause";
+else if(/^processing/i.test(d)){if(me.user!=="pause")me.st="run"}
+else{if(me.st==="probe"){LV=null;liveShow();return}liveEnd("done");return}
+liveShow();liveNext(LVMS)},function(){if(LV!==me||/stop|done|err/.test(me.st))return;if(me.st==="probe"){LV=null;liveShow();return}me.lost=1;liveShow();liveNext(LVMS*3)})}
+function mins(s){s=Math.max(0,s);if(s<60)return"under a minute";var m=Math.round(s/60);return m<60?m+" min":Math.floor(m/60)+" h "+(m%60)+" min"}
+function liveShow(){var b=$("#live");if(!LV||LV.st==="probe"){b.hidden=true;return}b.hidden=false;
+var T=LV.total||1,p=LV.st==="done"?1:Math.min(1,LV.p/T),pc=Math.round(p*100)+"%",tm="";
+$("#lvFill").style.width=pc;$("#lvPct").textContent=pc;
+if(LV.st==="run"&&LV.s0&&p>.02){var dt=(Date.now()-LV.s0[1])/1000,r=dt>3?(LV.p-LV.s0[0])/dt:0;if(r>0)tm=mins((T-LV.p)/r)+" left"}$("#lvTime").textContent=tm;
+var nm="";if(LV.map&&M.length){var q=st(dist).m;if(q.k==="draw")nm=" with "+PENS[q.p].n}
+$("#lvState").textContent=LV.msg||(LV.lost?"Lost contact with the plotter. Trying again…":LV.st==="pause"?"Paused, pen up":LV.st==="done"?"Done":LV.st==="stop"?"Stopped. The pen is up.":"Drawing"+nm);
+var end=/stop|done|err/.test(LV.st);$("#lvBtns").hidden=end;
+$("#lvPause").firstChild.textContent=LV.user==="pause"?"Resume":"Pause";$("#lvStop").firstChild.textContent=LV.arm?"Tap again to stop":"Stop"}
+$("#lvPause").onclick=function(){if(!LV)return;var h=LV.host,me=LV;function c(x){return function(){return lget(h,x)}}function bad(){me.lost=1;liveShow()}
+if(me.user!=="pause"){me.down=liveDown();me.user="pause";me.st="pause";liveShow();c("[ESP701]action=PAUSE")().then(c("M400")).then(c("M280 P0 S"+MK.up)).catch(bad)}
+else{me.user=null;me.st="run";liveShow();(me.down?c("M280 P0 S"+MK.dn)().then(c("G4 P"+MK.wait)):Promise.resolve()).then(c("[ESP701]action=RESUME")).catch(bad)}};
+$("#lvStop").onclick=function(){if(!LV)return;var me=LV,h=me.host;function c(x){return function(){return lget(h,x)}}
+if(!me.arm){me.arm=1;liveShow();setTimeout(function(){if(me.arm){me.arm=0;if(LV===me)liveShow()}},3000);return}
+me.arm=0;liveEnd("stop");c("[ESP701]action=ABORT")().then(c("M410")).then(c("M280 P0 S"+MK.up)).then(c("M84")).catch(function(){me.msg="Couldn't reach the plotter to stop it. Use Quick Stop on its own page.";if(LV===me)liveShow()})};
 $("#doSlice").onclick=function(){if(useShapes)$("#drawBtn").onclick();else runSlice()};
 $("#copy").onclick=function(){try{navigator.clipboard.writeText(outG().join("\n")).then(function(){toast("G-code copied")},function(){toast("Copy isn't available here")})}catch(e){toast("Copy isn't available here")}};
 $("#send").onclick=function(){if(!G.length){toast("Slice something first");return}var txt=outG().join("\n");

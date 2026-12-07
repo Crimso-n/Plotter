@@ -107,6 +107,8 @@ Other ways to run a saved file: USB through Pronterface/Printrun at 115200, or t
 `node tests/test-export.js`, `node tests/test-shell.js`, `node tests/test-settings.js`, `node tests/test-send.js`, `node tests/test-pens.js`, `node tests/test-trace.js`.
 They need Node and Playwright with Chromium. `tests/mock-esp3d.js` stands in for the plotter.
 
+**Watching a job:** after **Send to plotter**, the Plot step shows the job live: progress, time left, the pen's position on the preview, and **Pause** / **Stop** (tap Stop twice). Pause lifts the pen; Resume puts it back down. If you reopen the app during a job, the Plot step finds it again.
+
 ## Rebuilding Marlin
 
 ```bash
