@@ -47,7 +47,7 @@ After about 20 s the file is renamed to `FIRMWARE.CUR`. Then send `M502` and `M5
 **XIAO ESP32-S3:** open https://espressif.github.io/esptool-js/ in Chrome. Hold BOOT while plugging in the USB-C cable,
 connect, and flash `esp3d-xiao-esp32s3-merged.bin` at address **0x0**. After a reboot it opens a Wi-Fi network
 called **ESP3D** (password `12345678`). Join it, and the page opens by itself, or go to http://192.168.0.1. On the first visit ESP3D asks you
-to upload its web UI (`index.html.gz` from the ESP3D-WEBUI 3.x releases; choose the *printer* version). Then set your home
+to upload its web UI: use `firmware/esp3d/index.html.gz` (ESP3D-WEBUI 3.0, Printer3D/Marlin build, GPL-3.0, from luc-github/ESP3D-WEBUI). Then set your home
 Wi-Fi under Settings. Set the serial baud to 115200 if it asks. The plotter can store jobs of up to about 3.9 MB.
 
 ## First power-on checks (send over USB with Pronterface, or the ESP3D terminal)
