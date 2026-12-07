@@ -557,6 +557,26 @@ function dpSimp(p,e){if(p.length<3)return p;var keep=new Uint8Array(p.length),st
 while(st.length){var q=st.pop(),a=q[0],b=q[1],dm=0,di=-1,ax=p[a][0],ay=p[a][1],bx=p[b][0]-ax,by=p[b][1]-ay,L=Math.hypot(bx,by);
 for(i=a+1;i<b;i++){var d=L<1e-9?Math.hypot(p[i][0]-ax,p[i][1]-ay):Math.abs((p[i][0]-ax)*by-(p[i][1]-ay)*bx)/L;if(d>dm){dm=d;di=i}}
 if(dm>e){keep[di]=1;st.push([a,di],[di,b])}}return p.filter(function(_,i){return keep[i]})}
+// smooth a traced pixel path but keep its corners: find sharp turns, smooth each stretch between them,
+// and put each corner back where the two straight arms meet (thinning and smoothing would round it off)
+function sharpLine(p,cw){var n=p.length,cl=n>4&&Math.hypot(p[0][0]-p[n-1][0],p[0][1]-p[n-1][1])<1e-6,q=cl?p.slice(0,n-1):p,m=q.length,K=4,i,lim=55*Math.PI/180;
+if(m<2*K+3)return smoothLine(p,2,cw*.3);
+function P(i){return q[cl?((i%m)+m)%m:i]}
+var A=[];for(i=cl?0:K;i<(cl?m:m-K);i++){var a=P(i),b=P(i-K),c=P(i+K),ux=a[0]-b[0],uy=a[1]-b[1],vx=c[0]-a[0],vy=c[1]-a[1],dn=Math.hypot(ux,uy)*Math.hypot(vx,vy);A.push([i,dn?Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy)/dn))):0])}
+var C=[];A.forEach(function(e,j){if(e[1]<lim)return;for(var d=-K;d<=K;d++){if(!d)continue;var jj=j+d;if(cl)jj=(jj+A.length)%A.length;else if(jj<0||jj>=A.length)continue;if(A[jj][1]>e[1]||(A[jj][1]===e[1]&&d<0))return}C.push(e[0])});
+if(!C.length)return smoothLine(p,2,cw*.3);
+if(cl){var r0=C[0];q=q.slice(r0).concat(q.slice(0,r0));C=C.map(function(c){return c-r0});q.push(q[0]);C.push(q.length-1)}
+var cut=(cl?[]:[0]).concat(C);if(!cl&&cut[cut.length-1]!==m-1)cut.push(m-1);
+var parts=[];for(i=0;i+1<cut.length;i++)parts.push(q.slice(cut[i],cut[i+1]+1));
+function corner(A2,B2,pt){var la=A2.length,lb=B2.length;if(la<9||lb<9)return pt;var a1=A2[Math.max(1,la-7)],a0=A2[Math.max(0,la-17)],b1=B2[Math.min(lb-2,6)],b0=B2[Math.min(lb-1,16)],
+dx1=a1[0]-a0[0],dy1=a1[1]-a0[1],dx2=b1[0]-b0[0],dy2=b1[1]-b0[1],den=dx1*dy2-dy1*dx2;if(Math.abs(den)<1e-9)return pt;
+var t=((b0[0]-a0[0])*dy2-(b0[1]-a0[1])*dx2)/den,X=[a0[0]+dx1*t,a0[1]+dy1*t];return Math.hypot(X[0]-pt[0],X[1]-pt[1])<3*cw?X:pt}
+var np=parts.length,k,XS=[];// XS[k]: the corner between part k and part k+1 (wrapping when closed)
+for(k=0;k<np;k++){if(k+1<np)XS[k]=corner(parts[k],parts[k+1],parts[k+1][0]);else if(cl)XS[k]=corner(parts[k],parts[0],parts[0][0])}
+var o=[];for(k=0;k<np;k++){var pp=parts[k],sc=cl||k>0,ec=cl||k<np-1,tr=pp.slice(sc?4:0,pp.length-(ec?4:0));if(tr.length<2)tr=pp.slice(sc?2:0,pp.length-(ec?2:0));if(tr.length<2)tr=pp.slice(sc?1:0,pp.length-(ec?1:0));if(tr.length<2)tr=[];
+var sm=tr.length>2?smoothLine(tr,2,cw*.3):tr,st=sc?(XS[k-1]||XS[np-1]):pp[0],en=ec?XS[k]:pp[pp.length-1];
+if(!o.length)o.push(st);o=o.concat(sm);o.push(en)}
+return dpSimp(o,cw*.12)}
 function smoothLine(p,win,tol){win=win||2;tol=tol||.12;var n=p.length;if(n<3)return p;var cl=Math.hypot(p[0][0]-p[n-1][0],p[0][1]-p[n-1][1])<1e-6,q=cl?p.slice(0,n-1):p,m=q.length,o=[],i,k;
 if(m<3)return p;for(i=0;i<m;i++){var x=0,y=0,c=0;for(k=-win;k<=win;k++){var j=i+k;if(cl)j=(j%m+m)%m;else if(j<0||j>=m)continue;x+=q[j][0];y+=q[j][1];c++}o.push([x/c,y/c])}
 if(!cl){o[0]=q[0];o[m-1]=q[m-1];return dpSimp(o,tol)}
@@ -584,7 +604,7 @@ U[best]=1;ln.push(best);cur=best}
 if(ln.length>2){var f=nbs(s0).filter(function(j){return j===cur});if(f.length)ln.push(s0)}return ln}
 for(i=0;i<N;i++)if(K[i]&&!U[i]&&nbs(i).length===1)out.push(walk(i));
 for(i=0;i<N;i++)if(K[i]&&!U[i])out.push(walk(i));
-var res=[];out.forEach(function(ln){if(ln.length<3)return;var pl=ln.map(function(j){return[(j%nx+.5)*cw,(((j/nx)|0)+.5)*ch]}),sm=smoothLine(pl,2,cw*.3),len=0,k;
+var res=[];out.forEach(function(ln){if(ln.length<3)return;var pl=ln.map(function(j){return[(j%nx+.5)*cw,(((j/nx)|0)+.5)*ch]}),sm=sharpLine(pl,cw),len=0,k;
 for(k=1;k<sm.length;k++)len+=Math.hypot(sm[k][0]-sm[k-1][0],sm[k][1]-sm[k-1][1]);if(len<minLen)return;if(skip&&skip(sm))return;res.push(sm)});return res}
 // Line art: dark strokes -> threshold -> Guo-Hall thinning -> one line along each stroke's centre.
 // Small text (numbers on a drawing) is found as character-sized blobs and traced again on a finer grid.

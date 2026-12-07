@@ -22,6 +22,7 @@ const PICS = {
     const id = g.getImageData(0, 0, 960, 679); let sd = 9; for (let i = 0; i < id.data.length; i += 4) { sd = (sd * 16807) % 2147483647; const n = (sd / 2147483647 - .5) * 20; id.data[i] += n; id.data[i + 1] += n; id.data[i + 2] += n } g.putImageData(id, 0, 0) },
   notesClean: g => { const T = ['Toplotno sevanje je', 'valovanje, ki ga oddaja', 'vsako telo 0<a<1', 'E = A . T^4 [W]'];
     g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.fillStyle = '#26262e'; g.font = 'italic 22px serif'; T.forEach((t, i) => g.fillText(t, 200, 120 + i * 102)) },
+  corners: g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#111'; g.lineWidth = 3; g.lineJoin = 'miter'; g.strokeRect(200, 150, 400, 300); g.beginPath(); g.moveTo(650, 450); g.lineTo(650, 200); g.lineTo(880, 200); g.stroke(); g.beginPath(); g.arc(780, 360, 60, 0, 7); g.stroke() },
   blueprint: g => { g.fillStyle = '#23408e'; g.fillRect(0, 0, 960, 679); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(300, 330, 80, 0, 7); g.stroke(); g.beginPath(); g.moveTo(450, 150); g.lineTo(850, 550); g.stroke() },
 };
 async function slice(page, pic, mode, col, det) {
@@ -82,6 +83,15 @@ const outlines = J => J.flat().filter(pl => pl.length > 2);
   r = await slice(page, 'grain', 'line', 0);
   const gl = r.J.flat(), specks = gl.filter(pl => len(pl) < 1.5 && !inText(pl)).length;
   check('lineTextGrain: grainy paper (a phone photo) does not turn into specks', specks < 10 && gl.filter(inText).length >= 2, specks + ' specks, ' + gl.filter(inText).length + ' strokes in the text');
+  // Sharp corners stay sharp in Line art (CAD drawings), circles stay round
+  r = await slice(page, 'corners', 'line', 0);
+  const segD = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) };
+  const near = (p, J) => Math.min(...J.flat().map(pl => { let m = 1e9; for (let i = 1; i < pl.length; i++) m = Math.min(m, segD(p, pl[i - 1], pl[i])); return m }));
+  const S2 = 420 / 960, CN = [[200, 150], [600, 150], [600, 450], [200, 450], [650, 200]].map(q => [q[0] * S2, q[1] * S2]), cd = CN.map(q => near(q, r.J));
+  check('lineCorners: right-angle corners stay sharp (the line reaches the corner)', cd.every(d => d < .45), cd.map(d => d.toFixed(2)).join(' ') + ' mm from each corner');
+  const circ = r.J.flat().filter(pl => pl.every(q => Math.hypot(q[0] - 780 * S2, q[1] - 360 * S2) < 40)); let worst = 0;
+  circ.forEach(pl => pl.forEach(q => { worst = Math.max(worst, Math.abs(Math.hypot(q[0] - 780 * S2, q[1] - 360 * S2) - 60 * S2)) }));
+  check('lineRound: a circle stays round (no corners cut into it)', circ.length >= 1 && worst < .5, circ.length + ' lines, worst radius error ' + worst.toFixed(2) + ' mm');
   // Notes: a photo of handwritten notes on ruled paper
   r = await slice(page, 'notes', 'notes', 0);
   const nl = r.J.flat(), bb = pl => { const xs = pl.map(p => p[0]), ys = pl.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
