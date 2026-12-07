@@ -6,7 +6,7 @@ const TMP = path.join(__dirname, '.tmp');
 // Names the hook exposes. Later tasks append to this list, never rename.
 const HOOK = ['program', 'marlin', 'G:function(){return G}', 'MK', 'MC', 'go', 'setTheme:theme', 'board:function(){return{sc:sc,VX:VX,VY:VY,dpr:dpr,W:W,H:H,px:ZPX,py:ZPY}}', 'pause:function(){playing=false;icon()}', 'invalidate', 'sendToPlotter',
   'PENS:function(){return PENS}', 'LIB:function(){return LIB}', 'RACK:function(){return RACK}', 'PTYPES', 'penSync', 'penSave', 'mixFor', 'hatch', 'spiral', 'penLook',
-  'setPic:function(c){SRC[3]={n:"Test",c:c};img=3}', 'setStyle:function(m,c){mode=m;col=c;oc=0}', 'gen', 'det:function(){return det}', 'setImg:function(i){img=i}', 'hwSet:function(){return HW}', 'hwPages', 'sheet:function(){return[AW,AH]}', 'sharpLine', 'live:function(){return LV}', 'liveAttach:function(){liveAttach()}', 'liveReset:function(){liveHalt();LV=null;$("#live").hidden=true}', 'setLVMS:function(v){LVMS=v}', 'dist:function(){return dist}', 'tot:function(){return tot}'];
+  'setPic:function(c){SRC[3]={n:"Test",c:c};img=3}', 'setStyle:function(m,c){mode=m;col=c;oc=0}', 'gen', 'det:function(){return det}', 'setImg:function(i){img=i}', 'hwSet:function(){return HW}', 'hwPages', 'sheet:function(){return[AW,AH]}', 'sharpLine', 'live:function(){return LV}', 'liveAttach:function(){liveAttach()}', 'liveReset:function(){liveHalt();LV=null;$("#live").hidden=true}', 'setLVMS:function(v){LVMS=v}', 'dist:function(){return dist}', 'tot:function(){return tot}', 'usbSend:function(ls){return usbSend(ls,null,function(){})}'];
 
 function buildCopy() {
   const s = fs.readFileSync(APP, 'utf8'), i = s.lastIndexOf('})();');
@@ -23,6 +23,7 @@ async function openApp(viewport = { width: 1440, height: 900 }, opts = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  if (opts.init) await page.addInitScript(opts.init);
   await page.goto('file://' + buildCopy());
   await page.waitForTimeout(opts.wait || 3500);
   return { browser, ctx, page, errors };

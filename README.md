@@ -109,6 +109,8 @@ They need Node and Playwright with Chromium. `tests/mock-esp3d.js` stands in for
 
 **Watching a job:** after **Send to plotter**, the Plot step shows the job live: progress, time left, the pen's position on the preview, and **Pause** / **Stop** (tap Stop twice). Pause lifts the pen; Resume puts it back down. If you reopen the app during a job, the Plot step finds it again.
 
+**Sending over USB (no ESP):** in the app, Settings → Plotter → Connection → **USB cable**. Use Chrome or Edge on the computer, close Pronterface, plug in the SKR, then press **Send to plotter** and pick the plotter's port (e.g. COM5) once; the app remembers it. Speed is fixed at 115200. Keep the page open until the drawing finishes.
+
 ## Rebuilding Marlin
 
 ```bash

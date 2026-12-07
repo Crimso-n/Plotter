@@ -467,7 +467,7 @@ function setSheet(){var d=PAPERS[PAP.sz]||PAPERS.A3;SHW=d[0];SHH=d[1];AW=PAP.por
 function dockX(){return -RK.dock}function slotX(){return -(RK.dock+11)}function slotY(i){return BH/2+(i-1.5)*RK.pitch}
 function toM(x,y){if(!PAP.port)return[x,y];return PAP.turn==="cw"?[AH-y,x]:[y,AW-x]}
 // Marlin output (SKR Mini E3 V3). Pen lift = servo 0 (M280). Tool swap = L-slot rack moves.
-var MK={up:90,dn:30,wait:150,side:15,swap:15,trav:120,out:1,host:"esp3d.local"};
+var MK={up:90,dn:30,wait:150,side:15,swap:15,trav:120,out:1,host:"esp3d.local",link:"wifi"};
 try{var pm0=JSON.parse(localStorage.getItem("pm")||"{}");for(var q in pm0)if(q in MK)MK[q]=pm0[q]}catch(e){}
 function mkSave(){try{localStorage.setItem("pm",JSON.stringify(MK))}catch(e){}}
 function marlin(G,src){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX());
@@ -931,7 +931,7 @@ var tt2;function toast(t){var e=$("#toast");e.textContent=t;e.classList.add("sho
 // ---- steps: image > style > preview > plot, settings drawer
 var step="image",useShapes=false,setOpen=false,STEPS=["image","style","preview","plot"];
 function stageView(){return(step==="preview"||step==="plot")?"out":useShapes?"shapes":"in"}
-function go(n){if(n==="import"||n==="design")n="image";if(n==="slice"||n==="tools")n="style";if(n==="export")n="plot";if(n==="settings"){openSet();return}if(STEPS.indexOf(n)<0)n="image";if(n==="plot"&&(!LV||/stop|done|err/.test(LV.st)))setTimeout(liveAttach,0);
+function go(n){if(n==="import"||n==="design")n="image";if(n==="slice"||n==="tools")n="style";if(n==="export")n="plot";if(n==="settings"){openSet();return}if(STEPS.indexOf(n)<0)n="image";if(n==="plot"&&MK.link!=="usb"&&(!LV||/stop|done|err/.test(LV.st)))setTimeout(liveAttach,0);
 step=n;cur=n;var app=$("#app"),v=stageView(),k=STEPS.indexOf(n),pv=v==="out";app.dataset.step=n;app.dataset.view=v;
 $$("#steps button").forEach(function(b,i){if(i===k)b.setAttribute("aria-current","step");else b.removeAttribute("aria-current");b.classList.toggle("done",i<k)});
 $("#s-slice").hidden=useShapes;lastSub="";
@@ -1018,9 +1018,9 @@ hd("Pen rack");row("Distance from sheet",sp2(RK.dock," mm",5,60,1,function(v){RK
 row("Slide along L",sp2(MK.side," mm",-30,30,1,mkSet("side")));row("Swap speed",sp2(MK.swap," mm/s",5,50,5,mkSet("swap")));
 hd("Pens");LIB.forEach(function(p){L.appendChild(penCard(p,sp2))});
 var ab=document.createElement("button");ab.className="secondary addpen";ab.textContent="Add pen";ab.onclick=function(){LIB.push({id:"p"+Date.now().toString(36)+LIB.length,n:"New pen",t:"fine",c:"#26262b",w:.4,s:.95});penSave();setUI();toast("Pen added. Load it in a rack slot on the Style step")};L.appendChild(ab);
-hd("Plotter");var ip=document.createElement("input");ip.type="text";ip.className="field";ip.value=MK.host;ip.spellcheck=false;ip.setAttribute("autocapitalize","off");ip.setAttribute("aria-label","Plotter address");ip.onchange=function(){MK.host=ip.value.trim()||"esp3d.local";mkSave()};row("Address",ip);
+hd("Plotter");row("Connection",sg(["Wi-Fi","USB cable"],MK.link==="usb"?1:0,function(i){MK.link=i?"usb":"wifi";mkSave();setUI()}));var ip=document.createElement("input");ip.type="text";ip.className="field";ip.value=MK.host;ip.spellcheck=false;ip.setAttribute("autocapitalize","off");ip.setAttribute("aria-label","Plotter address");ip.onchange=function(){MK.host=ip.value.trim()||"esp3d.local";mkSave()};row("Address",ip);
 row("Export for Marlin",tg(MK.out,mkSet("out")));
-var rb=document.createElement("button");rb.className="secondary reset";rb.textContent="Reset to defaults";rb.onclick=function(){ST.auto=1;ST.spd=speed=1;ST.follow=1;MC.teeth=20;MC.micro=16;MC.feed=40;MC.acc=800;MK.up=90;MK.dn=30;MK.wait=150;MK.side=15;MK.swap=15;MK.trav=120;MK.out=1;MK.host="esp3d.local";mkSave();spdUI();setTrav(true);theme("light");mch();toast("Settings reset")};L.appendChild(rb)}
+var rb=document.createElement("button");rb.className="secondary reset";rb.textContent="Reset to defaults";rb.onclick=function(){ST.auto=1;ST.spd=speed=1;ST.follow=1;MC.teeth=20;MC.micro=16;MC.feed=40;MC.acc=800;MK.up=90;MK.dn=30;MK.wait=150;MK.side=15;MK.swap=15;MK.trav=120;MK.out=1;MK.host="esp3d.local";MK.link="wifi";mkSave();spdUI();setTrav(true);theme("light");mch();toast("Settings reset")};L.appendChild(rb)}
 function bigWarn(){if(G.length>500000)toast("Very large program: "+Math.round(G.length/1000)+"k G-code lines, about "+fm(est())+". Lower the detail if playback is slow");else if(est()>7200)toast("Long job: about "+fm(est())+" on the machine")}
 function paperLabel(){return PAP.sz+" "+(PAP.port?"portrait":"landscape")+" · "+SHW+" × "+SHH+" mm"}
 function pillUpdate(){paperUI()}
@@ -1071,7 +1071,8 @@ function syncPressed(){$$(".seg button,button.tg,#trav").forEach(function(b){var
 new MutationObserver(function(ms){for(var i=0;i<ms.length;i++)if(ms[i].type==="childList"||ms[i].target.tagName==="BUTTON"){syncPressed();return}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
 $("#plotSend").onclick=function(){var b=this,st=$("#sendState");function S(t){st.textContent=t}
 if(!G.length){S("Slice something first");return}
-b.disabled=true;var src=[],ls=marlin(G,src);sendToPlotter(MK.host,"drawing.gcode",ls.join("\n"),S).then(function(ok){b.disabled=false;if(ok)liveStart(plotHost(MK.host),liveMap(ls,src))})};
+var src=[],ls=marlin(G,src);if(MK.link==="usb"){if(LV&&LV.usb&&/run|pause/.test(LV.st)){S("The plotter is still drawing. Send again when it has finished.");return}b.disabled=true;usbSend(ls,liveMap(ls,src),S).then(function(){b.disabled=false});return}
+b.disabled=true;sendToPlotter(MK.host,"drawing.gcode",ls.join("\n"),S).then(function(ok){b.disabled=false;if(ok)liveStart(plotHost(MK.host),liveMap(ls,src))})};
 // ---- live monitor: follows the job on the plotter through ESP3D's [ESP701]json (bytes sent of the file)
 var LV=null,LVMS=700,lvTm=0;
 function lget(h,c){return new Promise(function(ok,no){var x=new XMLHttpRequest();x.open("GET","http://"+h+"/command?cmd="+encodeURIComponent(c));x.timeout=5000;x.onload=function(){if(x.status>=200&&x.status<300)ok(x.responseText);else no()};x.onerror=x.ontimeout=function(){no()};x.send()})}
@@ -1102,6 +1103,37 @@ else if(/^pause/i.test(d))me.st="pause";
 else if(/^processing/i.test(d)){if(me.user!=="pause")me.st="run"}
 else{if(me.st==="probe"){LV=null;liveShow();return}liveEnd("done");return}
 liveShow();liveNext(LVMS)},function(){if(LV!==me||/stop|done|err/.test(me.st))return;if(me.st==="probe"){LV=null;liveShow();return}me.lost=1;liveShow();liveNext(LVMS*3)})}
+// ---- USB: stream the job straight to Marlin over Web Serial (Chrome/Edge on a computer), 115200 baud.
+// Every line Marlin takes answers "ok"; at most 4 lines wait for theirs, so its 16-line queue never overflows.
+function usbSend(ls,map,onState){var U={q:[],ctl:[],i:0,fly:0,last:0},sz=0,enc=new TextEncoder();
+ls.forEach(function(l){sz+=(/[^\x00-\x7f]/.test(l)?enc.encode(l).length:l.length)+1;var c=l.split(";")[0].trim();if(c)U.q.push([c,sz])});
+if(!navigator.serial){onState("Sending over USB needs Chrome or Edge on a computer.");return Promise.resolve(false)}
+onState("Connecting over USB…");
+return navigator.serial.getPorts().then(function(ps){return ps.length?ps[ps.length-1]:navigator.serial.requestPort()})
+.then(function(p){U.port=p;return p.open({baudRate:115200,bufferSize:4096}).catch(function(e){throw{msg:"The USB port is busy. Close Pronterface or any other program using it, then try again."}})})
+.then(function(){U.w=U.port.writable.getWriter();U.r=U.port.readable.getReader();
+LV={usb:U,map:map,st:"run",p:0,total:Math.max(1,sz-1),s0:null};setDist(0);liveShow();
+onState("Drawing over USB. Keep this page open and the computer awake until it's done.");usbRead(U);usbPump(U);return true})
+.catch(function(e){onState(e&&e.msg?e.msg:e&&e.name==="NotFoundError"?"No port chosen. Tap Send to plotter and pick the plotter (for example COM5).":"Couldn't open the USB port"+(e&&e.message?": "+e.message:"")+".");return false})}
+function usbWrite(U,l){U.fly++;return U.w.write(new TextEncoder().encode(l+"\n")).catch(function(){})}
+function usbPump(U){if(U.end)return;
+while(U.fly<4&&U.ctl.length)usbWrite(U,U.ctl.shift());
+while(U.fly<4&&!U.paused&&U.i<U.q.length){var e=U.q[U.i++];U.sent=e[1];usbWrite(U,e[0])}
+if(U.i>=U.q.length&&!U.fly&&!U.ctl.length&&!U.paused){if(LV&&LV.usb===U){U.p=LV.total;liveEnd("done")}usbClose(U)}}
+function usbRead(U){var dec=new TextDecoder(),buf="";
+(function more(){U.r.read().then(function(r){if(r.done||U.closed)return;buf+=dec.decode(r.value);var i;
+while((i=buf.indexOf("\n"))>=0){var l=buf.slice(0,i).trim();buf=buf.slice(i+1);
+if(/^ok/.test(l)){U.fly=Math.max(0,U.fly-1);U.ack=U.sent}
+else if(/^Error:.*(halted|kill)/i.test(l)&&LV&&LV.usb===U){liveEnd("err","The plotter stopped: "+l.slice(6)+".");usbClose(U);return}}
+var now=Date.now();if(LV&&LV.usb===U&&LV.st==="run"&&U.ack&&now-U.last>150){U.last=now;liveAt(Math.min(U.ack,LV.total));liveShow()}
+usbPump(U);more()},function(){if(!U.closed&&LV&&LV.usb===U&&/run|pause/.test(LV.st))liveEnd("err","The USB cable was disconnected.");usbClose(U)})})()}
+function usbClose(U){if(U.closed)return;U.closed=U.end=true;try{U.r.cancel().catch(function(){})}catch(e){}
+setTimeout(function(){try{U.r.releaseLock()}catch(e){}try{U.w.releaseLock()}catch(e){}U.port.close().catch(function(){})},50)}
+function usbPause(){var U=LV.usb;if(!U.paused){LV.down=liveDown();U.paused=true;LV.user="pause";LV.st="pause";U.ctl.push("M400","M280 P0 S"+MK.up,"G4 P"+MK.wait,"M280 P0 S-1")}
+else{U.paused=false;LV.user=null;LV.st="run";if(LV.down)U.ctl.push("M280 P0 S"+MK.dn,"G4 P"+MK.wait,"M280 P0 S-1")}liveShow();usbPump(U)}
+function usbStop(){var U=LV.usb;U.end=true;liveEnd("stop");
+// M410 is handled the moment it arrives (emergency parser), even with moves still queued
+U.w.write(new TextEncoder().encode("M410\nM280 P0 S"+MK.up+"\nM84\n")).catch(function(){}).then(function(){setTimeout(function(){usbClose(U)},400)})}
 function mins(s){s=Math.max(0,s);if(s<60)return"under a minute";var m=Math.round(s/60);return m<60?m+" min":Math.floor(m/60)+" h "+(m%60)+" min"}
 function liveShow(){var b=$("#live");if(!LV||LV.st==="probe"){b.hidden=true;return}b.hidden=false;
 var T=LV.total||1,p=LV.st==="done"?1:Math.min(1,LV.p/T),pc=Math.round(p*100)+"%",tm="";
@@ -1111,12 +1143,12 @@ var nm="";if(LV.map&&M.length){var q=st(dist).m;if(q.k==="draw")nm=" with "+PENS
 $("#lvState").textContent=LV.msg||(LV.lost?"Lost contact with the plotter. Trying again…":LV.st==="pause"?"Paused, pen up":LV.st==="done"?"Done":LV.st==="stop"?"Stopped. The pen is up.":"Drawing"+nm);
 var end=/stop|done|err/.test(LV.st);$("#lvBtns").hidden=end;
 $("#lvPause").firstChild.textContent=LV.user==="pause"?"Resume":"Pause";$("#lvStop").firstChild.textContent=LV.arm?"Tap again to stop":"Stop"}
-$("#lvPause").onclick=function(){if(!LV)return;var h=LV.host,me=LV;function c(x){return function(){return lget(h,x)}}function bad(){me.lost=1;liveShow()}
+$("#lvPause").onclick=function(){if(!LV)return;if(LV.usb){usbPause();return}var h=LV.host,me=LV;function c(x){return function(){return lget(h,x)}}function bad(){me.lost=1;liveShow()}
 if(me.user!=="pause"){me.down=liveDown();me.user="pause";me.st="pause";liveShow();c("[ESP701]action=PAUSE")().then(c("M400")).then(c("M280 P0 S"+MK.up)).then(c("G4 P"+MK.wait)).then(c("M280 P0 S-1")).catch(bad)}
 else{me.user=null;me.st="run";liveShow();(me.down?c("M280 P0 S"+MK.dn)().then(c("G4 P"+MK.wait)).then(c("M280 P0 S-1")):Promise.resolve()).then(c("[ESP701]action=RESUME")).catch(bad)}};
 $("#lvStop").onclick=function(){if(!LV)return;var me=LV,h=me.host;function c(x){return function(){return lget(h,x)}}
 if(!me.arm){me.arm=1;liveShow();setTimeout(function(){if(me.arm){me.arm=0;if(LV===me)liveShow()}},3000);return}
-me.arm=0;liveEnd("stop");c("[ESP701]action=ABORT")().then(c("M410")).then(c("M280 P0 S"+MK.up)).then(c("M84")).catch(function(){me.msg="Couldn't reach the plotter to stop it. Use Quick Stop on its own page.";if(LV===me)liveShow()})};
+me.arm=0;if(me.usb){usbStop();return}liveEnd("stop");c("[ESP701]action=ABORT")().then(c("M410")).then(c("M280 P0 S"+MK.up)).then(c("M84")).catch(function(){me.msg="Couldn't reach the plotter to stop it. Use Quick Stop on its own page.";if(LV===me)liveShow()})};
 $("#doSlice").onclick=function(){if(useShapes)$("#drawBtn").onclick();else runSlice()};
 $("#copy").onclick=function(){try{navigator.clipboard.writeText(outG().join("\n")).then(function(){toast("G-code copied")},function(){toast("Copy isn't available here")})}catch(e){toast("Copy isn't available here")}};
 $("#send").onclick=function(){if(!G.length){toast("Slice something first");return}var txt=outG().join("\n");

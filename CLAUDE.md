@@ -85,12 +85,14 @@ Every failure has its own user-facing message, and the tests assert those messag
 
 **Live monitor** (`LV`): after a successful send, `liveStart()` polls `[ESP701]json` every `LVMS` ms. ESP3D reports `processed`/`total` bytes of the file; `marlin(G,src)` records which G line made each output line, and `liveMap()` turns bytes into a line and that line into a preview distance, and the frame loop glides the preview toward that target (`LV.tgt`) at the pen's recent speed (`LV.vel`), never past 1.2 polls ahead and never backwards unless it is more than 5 % off. Pause = `[ESP701]action=PAUSE`, `M400`, pen up, servo off (remembers if the pen was down and lowers it before `RESUME`). Stop takes two taps: `ABORT`, `M410`, pen up, `M84`. Opening the Plot step probes for a running job (`liveAttach()`); the preview follows only if the current G-code is the same size as the job. The dot runs a few moves ahead of the real pen (Marlin's queue).
 
+**USB sending** (`MK.link` "usb", Settings → Plotter → Connection): Web Serial at 115200 (Chrome/Edge on a computer). The browser can't open COM5 by name: the first Send opens the port chooser, later sends reuse `getPorts()`. `usbSend()` strips comments and streams lines counting `ok`s (max 4 in flight), filling `LV` with `usb:U` so the same live monitor, Pause and Stop work. Stop sends M410, pen up, M84. `tests/test-usb.js` fakes `navigator.serial`.
+
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 149: export 7, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21.
+- Run the tests after any app change. All must pass. Current total is 168: export 7, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21, usb 19.
   ```bash
-  node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js && node tests/test-text.js && node tests/test-live.js
+  node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js && node tests/test-text.js && node tests/test-live.js && node tests/test-usb.js
   ```
 - Bug fixes use TDD: write a failing test, then make it pass.
 - Repo is `Crimso-n/Plotter` (public); work goes to `main`. Build sources (Marlin, ESP3D clones) live outside the repo; `.build/` is gitignored.
