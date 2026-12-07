@@ -83,12 +83,12 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 
 Every failure has its own user-facing message, and the tests assert those messages word for word.
 
-**Live monitor** (`LV`): after a successful send, `liveStart()` polls `[ESP701]json` every `LVMS` ms. ESP3D reports `processed`/`total` bytes of the file; `marlin(G,src)` records which G line made each output line, and `liveMap()` turns bytes into a line and that line into a preview distance, so `setDist()` draws the preview up to the pen. Pause = `[ESP701]action=PAUSE`, `M400`, pen up (remembers if the pen was down and lowers it before `RESUME`). Stop takes two taps: `ABORT`, `M410`, pen up, `M84`. Opening the Plot step probes for a running job (`liveAttach()`); the preview follows only if the current G-code is the same size as the job. The dot runs a few moves ahead of the real pen (Marlin's queue).
+**Live monitor** (`LV`): after a successful send, `liveStart()` polls `[ESP701]json` every `LVMS` ms. ESP3D reports `processed`/`total` bytes of the file; `marlin(G,src)` records which G line made each output line, and `liveMap()` turns bytes into a line and that line into a preview distance, and the frame loop glides the preview toward that target (`LV.tgt`) at the pen's recent speed (`LV.vel`), never past 1.2 polls ahead and never backwards unless it is more than 5 % off. Pause = `[ESP701]action=PAUSE`, `M400`, pen up (remembers if the pen was down and lowers it before `RESUME`). Stop takes two taps: `ABORT`, `M410`, pen up, `M84`. Opening the Plot step probes for a running job (`liveAttach()`); the preview follows only if the current G-code is the same size as the job. The dot runs a few moves ahead of the real pen (Marlin's queue).
 
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 147: export 6, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 20.
+- Run the tests after any app change. All must pass. Current total is 148: export 6, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21.
   ```bash
   node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js && node tests/test-text.js && node tests/test-live.js
   ```

@@ -901,6 +901,8 @@ setLine(m.line);dirty=false}
 function icon(){$("#play").innerHTML=playing?'<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M8 7v10l9-5z" style="fill:currentColor;stroke:none"/></svg>'}
 function frame(ts){var dt=Math.min(.05,(ts-last)/1000||0);last=ts;
 if(M.length&&isV("preview")&&W&&(!dk||cview==="out")){var S=st(dist);
+if(LV&&LV.map&&LV.st==="run"&&LV.tt!=null&&!playing){var ah=(performance.now()-LV.tt)/1000,pr=Math.min(tot,LV.tgt+LV.vel*Math.min(ah,1.2*LVMS/1000));
+if(pr>dist+1e-6){var od=dist;dist=Math.min(pr,dist+(pr-dist)*Math.min(1,dt*6)+LV.vel*dt*.5);stroke(trail.getContext("2d"),tt.getContext("2d"),od,dist);S=st(dist);dirty=true}}
 if(playing){var old=dist,k=S.m.k,r=(k==="draw"||k==="travel")?RATE[k]*TS:17;dist+=dt*speed*r;if(dist>=tot){dist=tot;playing=false;icon()}stroke(trail.getContext("2d"),tt.getContext("2d"),old,dist);S=st(dist);dirty=true}
 if(dirty)render(S)}
 requestAnimationFrame(frame)}
@@ -1069,7 +1071,7 @@ $("#plotSend").onclick=function(){var b=this,st=$("#sendState");function S(t){st
 if(!G.length){S("Slice something first");return}
 b.disabled=true;var src=[],ls=marlin(G,src);sendToPlotter(MK.host,"drawing.gcode",ls.join("\n"),S).then(function(ok){b.disabled=false;if(ok)liveStart(plotHost(MK.host),liveMap(ls,src))})};
 // ---- live monitor: follows the job on the plotter through ESP3D's [ESP701]json (bytes sent of the file)
-var LV=null,LVMS=1000,lvTm=0;
+var LV=null,LVMS=700,lvTm=0;
 function lget(h,c){return new Promise(function(ok,no){var x=new XMLHttpRequest();x.open("GET","http://"+h+"/command?cmd="+encodeURIComponent(c));x.timeout=5000;x.onload=function(){if(x.status>=200&&x.status<300)ok(x.responseText);else no()};x.onerror=x.ontimeout=function(){no()};x.send()})}
 function liveMap(ls,src){var off=new Float64Array(ls.length),b=0,i,l,ld=new Float64Array(G.length),te=new TextEncoder();
 for(i=0;i<ls.length;i++){l=ls[i];b+=(/[^\x00-\x7f]/.test(l)?te.encode(l).length:l.length)+1;off[i]=b}
@@ -1082,7 +1084,10 @@ function liveStart(h,map){LV={host:h,map:map,st:"run",p:0,total:map.size,s0:null
 function liveAttach(){liveHalt();LV={host:plotHost(MK.host),map:null,st:"probe",p:0,total:0,s0:null};liveShow();liveNext(0)}
 function liveAt(pr){var mp=LV.map;LV.p=pr;if(!LV.s0||pr<LV.s0[0])LV.s0=[pr,Date.now()];if(!mp)return;
 var lo=0,hi=mp.off.length-1,mid;while(lo<hi){mid=(lo+hi)>>1;if(mp.off[mid]>=pr)hi=mid;else lo=mid+1}LV.k=lo;
-var gi=lo>0?mp.src[lo-1]:-1;setDist(pr>=mp.size?tot:gi>=0?mp.ld[gi]:0)}
+var gi=lo>0?mp.src[lo-1]:-1,d=pr>=mp.size?tot:gi>=0?mp.ld[gi]:0,now=performance.now();
+// the frame loop glides the preview toward this target at the pen's recent speed, so it moves smoothly between polls
+if(playing){playing=false;icon()}if(LV.tt==null||d<dist-tot*.05){setDist(d);LV.vel=0}else if(d<dist)LV.vel*=.5;else if(d>LV.tgt){var v=(d-LV.tgt)/Math.max(.05,(now-LV.tt)/1000);LV.vel=LV.vel?LV.vel*.6+v*.4:v}
+LV.tgt=d;LV.tt=now}
 function liveDown(){var mp=LV.map;if(!mp)return false;for(var i=Math.min(LV.k||0,mp.ls.length)-1;i>=0;i--){var m=/^M280 P0 S(\d+)/.exec(mp.ls[i]);if(m)return+m[1]===MK.dn}return false}
 function liveEnd(st,msg){liveHalt();LV.st=st;LV.msg=msg||"";LV.lost=0;if(st==="done"){LV.p=LV.total;if(LV.map)setDist(tot)}liveShow()}
 function livePoll(){if(!LV)return;var me=LV;lget(me.host,"[ESP701]json").then(function(t){if(LV!==me||/stop|done|err/.test(me.st))return;

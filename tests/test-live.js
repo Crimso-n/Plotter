@@ -20,8 +20,15 @@ async function until(page, fn, ms) { const t0 = Date.now(); let v; while (Date.n
   await until(page, async () => (await txt(page, '#lvPct')) !== '0%', 3000);
   const pct = parseInt(await txt(page, '#lvPct'));
   check('liveProgress: shows about half done', pct >= 45 && pct <= 55, pct + '%');
+  await until(page, () => page.evaluate(() => __t.dist() > __t.tot() * .2), 3000);
   const d = await page.evaluate(() => [__t.dist(), __t.tot()]);
   check('livePreview: the preview is drawn up to the pen, not past it', d[0] > d[1] * .2 && d[0] < d[1] * .8, d.join(' of '));
+  // between polls the preview glides forward at the pen's speed instead of jumping
+  const g = await page.evaluate(async () => { const s = []; for (let i = 0; i < 12; i++) { s.push(__t.dist()); await new Promise(r => setTimeout(r, 25)) } return s });
+  m.o.processed = Math.round(size * .6);
+  const g2 = await page.evaluate(async () => { const s = []; for (let i = 0; i < 40; i++) { s.push(__t.dist()); await new Promise(r => setTimeout(r, 20)) } return s });
+  const steps = new Set(g2.map(v => v.toFixed(3))).size;
+  check('liveSmooth: the preview moves in many small steps, not one jump', steps >= 6 && g2.every((v, i) => !i || v >= g2[i - 1] - 1e-6), steps + ' distinct values; start ' + g.length);
   check('liveState: says it is drawing', /^Drawing/.test(await txt(page, '#lvState')), await txt(page, '#lvState'));
 
   // pause: stream paused, then pen lifted after the queued moves finish
