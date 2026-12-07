@@ -142,7 +142,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:44px;margin:0}
 .stat,.xt{padding:10px 12px;border-left:1px solid var(--rule);display:flex;flex-direction:column}
 .stat:first-child{border-left:0}
 .xt:nth-child(2n+1){border-left:0}.xt:nth-child(n+3){border-top:1px solid var(--rule)}
-.stat b,.xt b{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.stat b,.xt b{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
 .stat span,.xt span{font-size:12px;color:var(--pencil)}
 .mach{display:flex;align-items:center;gap:8px;border:1px solid var(--rule);border-radius:10px;padding:8px 8px 8px 12px}
 .mach>div{flex:1;min-width:0}.mach b{display:block;font-size:14px;font-weight:600}.mach span{font-size:12px;color:var(--pencil)}
@@ -259,7 +259,7 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 <aside class="ctl">
 <section class="pane" data-p="image" aria-labelledby="h-image">
 <div class="pbody">
-<div><h2 id="h-image">Choose what to draw</h2><p class="help">Pick a picture, draw shapes, or load a 3D model or a route.</p></div>
+<div><h2 id="h-image">Choose what to draw</h2><p class="help">Pick a picture, draw shapes, or load a 3D model or a route</p></div>
 <div class="seg wide" id="src"><button data-v="img" class="on">Image</button><button data-v="shapes">Shapes</button><button data-v="3d">3D model</button><button data-v="map">Map</button><button data-v="text">Text</button></div>
 <div id="s-import"><div class="throw"><div class="thumbs" id="thumbs"></div><button class="icon-btn lg" id="openF" aria-label="Open a file"><svg viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4l4 4M4 16v4h16v-4"/></svg></button></div>
 <input type="file" id="fileIn" style="display:none">
@@ -285,15 +285,15 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 </section>
 <section class="pane" data-p="style" aria-labelledby="h-style">
 <div class="pbody">
-<div><h2 id="h-style">Choose a drawing style</h2><p class="help">The plotter draws with the pens that are switched on, lightest first.</p></div>
+<div><h2 id="h-style">Choose a drawing style</h2><p class="help">The plotter draws with the pens that are switched on, lightest first</p></div>
 <div id="s-slice">
 <div class="sg" id="g-img">
 <div class="modes" id="modes">
-<button class="mc" data-m="contour"><svg viewBox="0 0 44 44"><path d="M4 30c8-14 14 4 22-8s10-6 14-12M4 38c10-12 16 2 24-8s8-4 12-10"/></svg><b>Contour</b><span>Outline lines</span></button>
-<button class="mc" data-m="line"><svg viewBox="0 0 44 44"><path d="M6 34c6-18 12-24 18-24s6 10 2 14-10 2-8-4 10-8 20-6"/></svg><b>Line art</b><span>Each line drawn once</span></button>
-<button class="mc" data-m="notes"><svg viewBox="0 0 44 44"><path d="M8 12h28M8 22h28M8 32h28" opacity=".35"/><path d="M10 19c3-6 5-6 6 0s3 4 5-1 4-4 5 1M10 29c4-4 8-4 12 0"/></svg><b>Notes</b><span>Handwriting on lined paper</span></button>
+<button class="mc" data-m="contour"><svg viewBox="0 0 44 44"><path d="M4 30c8-14 14 4 22-8s10-6 14-12M4 38c10-12 16 2 24-8s8-4 12-10"/></svg><b>Contour</b><span>Filled shapes</span></button>
+<button class="mc" data-m="line"><svg viewBox="0 0 44 44"><path d="M6 34c6-18 12-24 18-24s6 10 2 14-10 2-8-4 10-8 20-6"/></svg><b>Line art</b><span>Each line once</span></button>
+<button class="mc" data-m="notes"><svg viewBox="0 0 44 44"><path d="M8 12h28M8 22h28M8 32h28" opacity=".35"/><path d="M10 19c3-6 5-6 6 0s3 4 5-1 4-4 5 1M10 29c4-4 8-4 12 0"/></svg><b>Notes</b><span>Photo of notes</span></button>
 <button class="mc" data-m="pixel"><svg viewBox="0 0 44 44"><path d="M6 6h9v9H6zM18 6h9v9h-9zM30 6h9v9h-9zM6 18h9v9H6zM18 18h9v9h-9zM30 18h9v9h-9zM6 30h9v9H6zM18 30h9v9h-9zM30 30h9v9h-9z"/></svg><b>Pixel</b><span>Hatched cells</span></button>
-<button class="mc" data-m="circles"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="17"/><circle cx="22" cy="22" r="11"/><circle cx="22" cy="22" r="5"/></svg><b>Circles</b><span>Size + thickness shade</span></button>
+<button class="mc" data-m="circles"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="17"/><circle cx="22" cy="22" r="11"/><circle cx="22" cy="22" r="5"/></svg><b>Circles</b><span>Spiral dots</span></button>
 </div>
 <div class="tgl" id="tCol">Ink<div class="seg"><button data-v="1" class="on">Color</button><button data-v="0">Single</button></div></div>
 <div class="tgl" id="tPen">Pen<div class="pk" id="pk"></div></div>
@@ -312,7 +312,7 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 </section>
 <section class="pane" data-p="preview" aria-labelledby="h-preview">
 <div class="pbody" id="s-preview">
-<div><h2 id="h-preview">Watch it draw</h2><p class="help">This is the exact path the pen will take.</p></div>
+<div><h2 id="h-preview">Watch it draw</h2><p class="help">This is the exact path the pen will take</p></div>
 <div class="controls">
 <button class="play" id="play" aria-label="Play or pause"></button>
 <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Scrub through the drawing">
@@ -329,7 +329,7 @@ body.set .scrim{opacity:1;pointer-events:auto}body.set .drawer{transform:none}
 </section>
 <section class="pane" data-p="plot" aria-labelledby="h-plot">
 <div class="pbody">
-<div><h2 id="h-plot">Send it to the plotter</h2><p class="help">Load paper and pens, then start the job.</p></div>
+<div><h2 id="h-plot">Send it to the plotter</h2><p class="help">Load paper and pens, then start the job</p></div>
 <div class="xgrid" id="xgrid"></div>
 <p class="state" id="sendState" role="status" aria-live="polite"></p>
 <div class="xb"><button class="secondary" id="send"><span>Save .gcode</span></button><button class="secondary" id="copy"><span>Copy G-code</span></button></div>
@@ -704,7 +704,8 @@ function paint(){if(!sheet.classList.contains("open"))return;var i0=Math.max(0,M
 for(r=0;r<rows.length;r++){ix=i0+r;el=rows[r];if(ix>=G.length){el.style.display="none";continue}el.style.display="";el.style.transform="translateY("+ix*LH+"px)";el.firstChild.textContent=ix;el.lastChild.textContent=G[ix];el.classList.toggle("on",ix===curLine)}}
 function center(){gp.scrollTop=Math.max(0,curLine*LH-gp.clientHeight/2+LH/2);paint()}
 function setFollow(v){follow=v;fb.classList.toggle("on",v);fb.textContent=v?"Following":"Follow";if(v&&curLine>=0)center()}
-function setLine(ix){if(ix===curLine)return;curLine=ix;$("#gcount").textContent="Line "+(ix+1)+" of "+G.length;if(follow)center();else paint()}
+function fmtN(n){return Math.round(n).toLocaleString()}
+function setLine(ix){if(ix===curLine)return;curLine=ix;$("#gcount").textContent="Line "+fmtN(ix+1)+" of "+fmtN(G.length);if(follow)center();else paint()}
 ["wheel","touchmove","pointerdown"].forEach(function(e){gp.addEventListener(e,function(){if(follow)setFollow(false)},{passive:true})});
 var pt=0;gp.addEventListener("scroll",function(){if(!pt)pt=requestAnimationFrame(function(){pt=0;paint()})});
 fb.onclick=function(){setFollow(true)};
@@ -779,7 +780,7 @@ if(col){ctx.fillStyle=col;ctx.beginPath();ctx.arc(hx,hy,W*.011,0,7);ctx.fill();c
 if(S.tr)pen(ctx,dockX()+(slotX()-dockX())*S.tr.f,slotY(S.tr.p),PENS[S.tr.p].c);
 var m=S.m,pl=Math.min(m.l,Math.max(0,dist-m.s));
 for(var i=0;i<4;i++)$("#p"+i).classList.toggle("on",S.tool===i);
-$("#sDraw").textContent=Math.round(m.cd+(m.k==="draw"?pl:0));$("#sTrav").textContent=Math.round(m.ct+(m.k==="travel"?pl:0));$("#sPct").textContent=Math.round(dist/tot*100)+"%";
+$("#sDraw").textContent=fmtN(m.cd+(m.k==="draw"?pl:0));$("#sTrav").textContent=fmtN(m.ct+(m.k==="travel"?pl:0));$("#sPct").textContent=Math.round(dist/tot*100)+"%";
 var v=Math.round(dist/tot*1000);if(v!==lastRep){$("#scrub").value=v;lastRep=v}
 var txt=m.k==="draw"?NAMES.draw+PENS[m.p].n:NAMES[m.k];if(txt!==lastSub&&isV("preview")){$("#sub").textContent=txt;lastSub=txt}
 setLine(m.line);dirty=false}

@@ -36,6 +36,10 @@ const reload = async page => { await page.reload(); await page.waitForTimeout(30
   check('lookFineliner: solid and strong', !lk[2].tex && lk[2].alpha > .85, JSON.stringify(lk[2]));
   await page.evaluate(() => __t.go('style')); await page.click('#doSlice'); await page.waitForTimeout(3500); await page.waitForTimeout(1500);
   check('previewRenders: slicing and playing with a crayon and a pencil loaded', (await page.evaluate(() => __t.G().length)) > 100, '');
+  await page.evaluate(() => { const s = document.querySelector('#scrub'); s.value = 1000; s.dispatchEvent(new Event('input')) }); await page.waitForTimeout(300);
+  const fig = await page.evaluate(() => ({ d: document.querySelector('#sDraw').textContent, g: document.querySelector('#gcount').textContent, tab: getComputedStyle(document.querySelector('#sDraw')).fontVariantNumeric }));
+  const grouped = v => /^\d{1,3}([,.\u00a0\u202f ]\d{3})*$/.test(v);
+  check('figures: big preview numbers are grouped (274,122) in tabular figures', grouped(fig.d) && fig.d.length > 4 && /^Line [\d,.\u00a0\u202f ]+ of [\d,.\u00a0\u202f ]+$/.test(fig.g) && /[,.\u00a0\u202f ]/.test(fig.g) && /tabular-nums/.test(fig.tab), JSON.stringify(fig));
   // Zoom: the preview redraws at the zoomed scale (real detail, not a blown-up picture)
   {
     const b0 = await page.evaluate(() => __t.board()), box = await page.locator('#cv').boundingBox();
