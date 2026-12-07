@@ -1,0 +1,1 @@
+I built an A3 pen plotter, then the app that drives it: photos, line art, photos of my notes and even Word files become real pen drawings, written out by hand down to the č, š and ž. One offline HTML file, sent over Wi-Fi, with four pens it swaps itself. github.com/Crimso-n/Plotter
