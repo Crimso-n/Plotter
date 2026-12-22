@@ -14,10 +14,10 @@ function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min
   const tok = async () => page.evaluate(() => { const c = getComputedStyle(document.documentElement); return ['--bg', '--panel', '--ink', '--pencil', '--rule', '--accent'].map(k => c.getPropertyValue(k).trim()) });
   await page.evaluate(() => __t.setTheme('light'));
   const L = await tok();
-  check('tokens: light values', JSON.stringify(L) === JSON.stringify(['#E9EBF1', '#F4F5F9', '#141A33', '#5A5F75', '#D9DCE6', '#0F1733']), JSON.stringify(L));
+  check('tokens: light values', JSON.stringify(L) === JSON.stringify(['#F1F2EE', '#FBFBF8', '#141516', '#565B5C', '#C9CCC5', '#1F35FF']), JSON.stringify(L));
   await page.evaluate(() => __t.setTheme('dark'));
   const D = await tok();
-  check('tokens: dark values', JSON.stringify(D) === JSON.stringify(['#0C0F1C', '#161A2C', '#E8EAF3', '#9AA0B8', '#2A2F47', '#E8EAF3']), JSON.stringify(D));
+  check('tokens: dark values', JSON.stringify(D) === JSON.stringify(['#121314', '#1C1E1F', '#F1F2EE', '#A6ABA8', '#3A3E3F', '#5C8FFF']), JSON.stringify(D));
   for (const [n, T] of [['light', L], ['dark', D]]) {
     if (T.some(v => !/^#[0-9A-F]{6}$/i.test(v))) { check('contrast ' + n, false, 'tokens missing'); continue }
     const [bg, panel, ink, pencil, , accent] = T;
@@ -96,8 +96,8 @@ function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min
   const lt = await px('light'), dk = await px('dark');
   check('rulers: ticks above the sheet (light)', lt.ticks >= 10, lt.ticks + ' tick pixels');
   check('rulers: ticks above the sheet (dark)', dk.ticks >= 10, dk.ticks + ' tick pixels');
-  check('mat: painted in --bg (light #E9EBF1)', lt.mat.join() === '233,235,241,255', lt.mat.join());
-  check('mat: follows theme switch (dark #0C0F1C)', dk.mat.join() === '12,15,28,255', dk.mat.join());
+  check('mat: painted in --bg (light #F1F2EE)', lt.mat.join() === '241,242,238,255', lt.mat.join());
+  check('mat: follows theme switch (dark #121314)', dk.mat.join() === '18,19,20,255', dk.mat.join());
   await page.evaluate(() => __t.setTheme('light'));
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close();

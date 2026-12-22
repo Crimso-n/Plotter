@@ -63,7 +63,7 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 
 **Preview zoom:** `ZM`, `ZPX`, `ZPY` (canvas px). `X()`/`Y()` include them and `build()` redraws at the zoomed scale. Wheel, pinch, drag, double-click, and the `#zin`/`#zout`/`#zfit` buttons.
 
-**Look (soft 3D):** tokens on `:root` (light `#E9EBF1` desk, `#F4F5F9` panels, navy `#0F1733` accent; dark mirrors it with a light accent). The theme layer at the end of the `<style>` block adds `--up` (raised), `--in` (sunken) and `--pill` shadows, floating rounded panels, navy pill choices, sunken sliders and fields, and a warm glow on the desk. No backdrop-filter (the noGlass test). Font: Inter. Mock-up: `docs/design/soft-3d-sample.html`.
+**Look (Scriber):** copied from the owner's simulator test app. Tokens on `:root` (light `#F1F2EE` desk, `#FBFBF8` panels, ink `#141516`, one blue `#1F35FF` as `--accent`; dark mirrors it with `#5C8FFF`). The theme layer at the end of the `<style>` block: flat cards with a hairline (radius 8), buttons are keys with a 3 px shadow that press down (primary = ink with a blue key), blue segmented choices in a recessed track, sliders as a black carriage on a graduated rail (the blue fill uses `--p`, set by a patched `value` setter and an input listener), striped switch carriages, and a step bar of numbered circles on a ticked scale. No backdrop-filter (the noGlass test). Font: Saira, embedded as base64 woff2 (SIL OFL, `docs/Saira-OFL.txt`).
 
 **Settings data:**
 - `MK` holds pen/rack/plotter settings: up, dn, wait, side, swap, trav, out, host. Saved in localStorage key `pm`.
