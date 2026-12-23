@@ -40,6 +40,13 @@ const BASELINE = 2114612; // bytes, Marlin export of the default "Sunset" pixel 
   const sy = []; let py = null;
   for (const l of sw) { const y = /^G[01] .*Y(-?[\d.]+)/.exec(l); if (y) py = +y[1]; if (/^G1 X-23\.0/.test(l)) sy.push(py); }
   check('exportSwap: slots 1 and 4 at Y 81 and 216 (45 mm apart)', sy.includes(81) && sy.includes(216), sy.join(','));
+  // the rack's L runs toward the front (-Y), away from the servo, so each slide lowers Y by 15
+  const sl = []; let lx = null, ly = null;
+  for (const l of sw) { const x = /^G1 .*X(-?[\d.]+)/.exec(l), y = /^G1 Y(-?[\d.]+)/.exec(l); if (y && lx === -23) sl.push(+y[1] - ly); if (/^G[01] /.test(l)) { const a = /X(-?[\d.]+)/.exec(l), b = /Y(-?[\d.]+)/.exec(l); if (a) lx = +a[1]; if (b) ly = +b[1]; } }
+  check('exportSwap: the L slide goes 15 mm toward the front', sl.length >= 4 && sl.every(d => Math.abs(d) === 15) && sl.filter((d, i) => i % 2 === 0).length > 0, sl.join(','));
+  const pk = sw.slice(sw.findIndex(l => /^; pick/.test(l))), ys0 = [];
+  { let cy = null, cx = null; for (const l of pk) { if (/^; (park|pick)/.test(l) && ys0.length) break; const a = /X(-?[\d.]+)/.exec(l), b = /Y(-?[\d.]+)/.exec(l); if (a) cx = +a[1]; if (b) cy = +b[1]; if (/^G1 /.test(l) && cx === -23) ys0.push(cy); } }
+  check('exportSwap: pick ends the slide in front of the slot (lower Y)', ys0.length >= 2 && ys0[ys0.length - 1] < ys0[0], ys0.join(','));
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close(); finish();
 })();

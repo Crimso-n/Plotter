@@ -489,8 +489,8 @@ function dockX(){return -RK.dock}function laneX(){return 20-RK.dock}function slo
 function toM(x,y){if(!PAP.port)return[x,y];return PAP.turn==="cw"?[AH-y,x]:[y,AW-x]}
 // Marlin output (SKR Mini E3 V3). Pen lift = servo 0 (M280). Tool swap = L-slot rack moves.
 // Near the rack the lift hits the standing pens, so Y only changes at laneX() (X 8) or along a slot's L.
-var MK={up:90,dn:30,wait:150,side:15,swap:15,trav:120,out:1,host:"esp3d.local",link:"wifi"};
-try{var pm0=JSON.parse(localStorage.getItem("pm")||"{}");for(var q in pm0)if(q in MK)MK[q]=pm0[q]}catch(e){}
+var MK={up:90,dn:30,wait:150,side:-15,swap:15,trav:120,out:1,host:"esp3d.local",link:"wifi"};
+try{var pm0=JSON.parse(localStorage.getItem("pm")||"{}");for(var q in pm0)if(q in MK)MK[q]=pm0[q];if(MK.side===15)MK.side=-15}catch(e){}// the L now runs toward the front (-Y); an old saved +15 is the old default
 function mkSave(){try{localStorage.setItem("pm",JSON.stringify(MK))}catch(e){}}
 function marlin(G,src){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX()),lx=f(laneX());
 // M400 first: Marlin moves the servo as soon as it reads M280, while queued moves are still running.
@@ -1074,7 +1074,7 @@ hd("Pens");LIB.forEach(function(p){L.appendChild(penCard(p,sp2))});
 var ab=document.createElement("button");ab.className="secondary addpen";ab.textContent="Add pen";ab.onclick=function(){LIB.push({id:"p"+Date.now().toString(36)+LIB.length,n:"New pen",t:"fine",c:"#26262b",w:.4,s:.95});penSave();setUI();toast("Pen added. Load it in a rack slot on the Style step")};L.appendChild(ab);
 hd("Plotter");row("Connection",sg(["Wi-Fi","USB cable"],MK.link==="usb"?1:0,function(i){MK.link=i?"usb":"wifi";mkSave();setUI()}));var ip=document.createElement("input");ip.type="text";ip.className="field";ip.value=MK.host;ip.spellcheck=false;ip.setAttribute("autocapitalize","off");ip.setAttribute("aria-label","Plotter address");ip.onchange=function(){MK.host=ip.value.trim()||"esp3d.local";mkSave()};row("Address",ip);
 row("Export for Marlin",tg(MK.out,mkSet("out")));
-var rb=document.createElement("button");rb.className="secondary reset";rb.textContent="Reset to defaults";rb.onclick=function(){ST.auto=1;ST.spd=speed=1;ST.follow=1;MC.teeth=20;MC.micro=16;MC.feed=40;MC.acc=800;MK.up=90;MK.dn=30;MK.wait=150;MK.side=15;MK.swap=15;MK.trav=120;MK.out=1;MK.host="esp3d.local";MK.link="wifi";mkSave();spdUI();setTrav(true);theme("light");mch();toast("Settings reset")};L.appendChild(rb)}
+var rb=document.createElement("button");rb.className="secondary reset";rb.textContent="Reset to defaults";rb.onclick=function(){ST.auto=1;ST.spd=speed=1;ST.follow=1;MC.teeth=20;MC.micro=16;MC.feed=40;MC.acc=800;MK.up=90;MK.dn=30;MK.wait=150;MK.side=-15;MK.swap=15;MK.trav=120;MK.out=1;MK.host="esp3d.local";MK.link="wifi";mkSave();spdUI();setTrav(true);theme("light");mch();toast("Settings reset")};L.appendChild(rb)}
 function bigWarn(){if(G.length>500000)toast("Very large program: "+Math.round(G.length/1000)+"k G-code lines, about "+fm(est())+". Lower the detail if playback is slow");else if(est()>7200)toast("Long job: about "+fm(est())+" on the machine")}
 function paperLabel(){return PAP.sz+" "+(PAP.port?"portrait":"landscape")+" · "+SHW+" × "+SHH+" mm"}
 function pillUpdate(){paperUI()}

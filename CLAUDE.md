@@ -40,7 +40,7 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 - AP `ESP3D` / `12345678` at 192.168.0.1.
 - UART on GPIO43 (D6, TX) and GPIO44 (D7, RX).
 
-**Rack geometry:** slots at X −23, clamp parks at X −12, slot Y = 148.5 + (n − 2.5) × spacing, spacing 45 mm (Y 81, 126, 171, 216). Near the rack the pen lift hits the standing pens, so swaps change Y only at the lane X 8 (`laneX()`) or along a slot's L; `program()` routes pick/park/end through `lane()`.
+**Rack geometry:** slots at X −23, clamp parks at X −12, slot Y = 148.5 + (n − 2.5) × spacing, spacing 45 mm (Y 81, 126, 171, 216). Near the rack the pen lift hits the standing pens, so swaps change Y only at the lane X 8 (`laneX()`) or along a slot's L, which runs 15 mm toward the front (`MK.side` −15; an old saved +15 is turned into −15); `program()` routes pick/park/end through `lane()`.
 
 ## App internals worth knowing
 **Steps and navigation:**
@@ -92,7 +92,7 @@ Every failure has its own user-facing message, and the tests assert those messag
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 170: export 9, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21, usb 19.
+- Run the tests after any app change. All must pass. Current total is 172: export 11, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21, usb 19.
   ```bash
   node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js && node tests/test-text.js && node tests/test-live.js && node tests/test-usb.js
   ```

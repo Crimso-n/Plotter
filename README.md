@@ -97,8 +97,9 @@ What the Marlin G-code contains (always used by *Send to plotter*, and by Save/C
 - feedrates, written only when they change
 - `G28 X Y` at the start, `M84` at the end
 - every `M6 Tn` expanded into L-slot moves:
-  - **pick:** clamp in at the slot (X −23) → slide along L by *Slide along L* mm → pull out to X −12
+  - **pick:** clamp in at the slot (X −23) → slide along L by *Slide along L* (−15 mm, toward the front) → pull out to the lane at X 8
   - **park:** go to the L opening → in to X −23 → slide back to the slot → pull out, so the wall strips the pen off the clamp.
+  Near the rack Y only changes at X 8 or along the L, so the lift never sweeps across the standing pens.
   The pen is lifted for the whole swap, so build the rack at pen-up height.
 
 Other ways to run a saved file: USB through Pronterface/Printrun at 115200, or the SKR's microSD with `M23 drawing.gcode` + `M24`.
