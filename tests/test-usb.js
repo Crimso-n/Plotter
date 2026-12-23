@@ -50,6 +50,7 @@ const ser = page => page.evaluate(() => ({ lines: __ser.lines.slice(), max: __se
   const short = ['G21 ; mm', '', '; just a comment', 'G90', 'G0 X1 Y1', 'G1 X2 Y2', 'M280 P0 S30', 'G1 X3 Y3'];
   await page.evaluate(ls => __t.usbSend(ls), short);
   await until(page, async () => /^Done/.test(await txt(page, '#lvState')), 4000);
+  await until(page, async () => !(await ser(page)).open, 2000); // the port closes just after Done shows
   let s = await ser(page);
   check('usbShort: sends only the commands, comments stripped, in order', JSON.stringify(s.lines) === JSON.stringify(['G21', 'G90', 'G0 X1 Y1', 'G1 X2 Y2', 'M280 P0 S30', 'G1 X3 Y3']), s.lines.join(' | '));
   check('usbShort: opens the port at 115200', s.baud === 115200, s.baud);

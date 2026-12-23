@@ -482,16 +482,17 @@ a[k]=nn2>0?Math.min(1,Math.max(0,num/nn2)):0}
 MIXC[key]=a;return a.slice()}
 var ORDER=[2,1,0,3],TRAV="rgba(150,128,110,.95)",RAIL="rgba(150,128,110,.35)";
 var RATE={draw:24,travel:80,park:17,pick:17,end:17};
-var BW=420,BH=297,VX=-74,VY=-18,VW=BW+86,VH=BH+30,PW=.45,LH=21,RK={dock:12,pitch:35},GN=120;
+var BW=420,BH=297,VX=-74,VY=-18,VW=BW+86,VH=BH+30,PW=.45,LH=21,RK={dock:12,pitch:45},GN=120;
 var PAPERS={A3:[420,297],A4:[297,210],A5:[210,148],A6:[148,105]},PAP={sz:"A3",port:false,turn:"cw"},AW=420,AH=297,SHW=420,SHH=297,GL=420,OX=0,OY=61.5,FIT=false;
 function setSheet(){var d=PAPERS[PAP.sz]||PAPERS.A3;SHW=d[0];SHH=d[1];AW=PAP.port?SHH:SHW;AH=PAP.port?SHW:SHH;GL=Math.max(AW,AH);OX=(GL-AW)/2;OY=(GL-AH)/2;GN=Math.max(120,Math.min(300,Math.round(GL/1.4)));PS=mkPS()}
-function dockX(){return -RK.dock}function slotX(){return -(RK.dock+11)}function slotY(i){return BH/2+(i-1.5)*RK.pitch}
+function dockX(){return -RK.dock}function laneX(){return 20-RK.dock}function slotX(){return -(RK.dock+11)}function slotY(i){return BH/2+(i-1.5)*RK.pitch}
 function toM(x,y){if(!PAP.port)return[x,y];return PAP.turn==="cw"?[AH-y,x]:[y,AW-x]}
 // Marlin output (SKR Mini E3 V3). Pen lift = servo 0 (M280). Tool swap = L-slot rack moves.
+// Near the rack the lift hits the standing pens, so Y only changes at laneX() (X 8) or along a slot's L.
 var MK={up:90,dn:30,wait:150,side:15,swap:15,trav:120,out:1,host:"esp3d.local",link:"wifi"};
 try{var pm0=JSON.parse(localStorage.getItem("pm")||"{}");for(var q in pm0)if(q in MK)MK[q]=pm0[q]}catch(e){}
 function mkSave(){try{localStorage.setItem("pm",JSON.stringify(MK))}catch(e){}}
-function marlin(G,src){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX());
+function marlin(G,src){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX()),lx=f(laneX());
 // M400 first: Marlin moves the servo as soon as it reads M280, while queued moves are still running.
 // S-1 after the wait switches the servo off, so it does not jitter while the steppers run; its gears hold the pen.
 function P(d){if(pen===d)return;o.push("M400","M280 P0 S"+(d?MK.dn:MK.up),"G4 P"+MK.wait,"M280 P0 S-1");pen=d}
@@ -507,16 +508,16 @@ if(/^G21|^G90/.test(c))return;
 if((m=/^G([01]) X(-?[\d.]+) Y(-?[\d.]+)/.exec(c))){var d=m[1]==="1";P(d);mv("G"+m[1]+" X"+m[2]+" Y"+m[3],d?F1:F0);return}
 if((m=/^M6 T(\d)/.exec(c))){var t=+m[1];P(false);
 if(t>0){var i=t-1;o.push("; pick T"+t+": jam clamp onto pen, slide along L, pull out");lastF=null;
-mv("G1 X"+sx+" Y"+Y(i),Fs);mv("G1 Y"+Y(i,1),Fs);mv("G1 X"+dx,Fs);tool=i}
+mv("G0 X"+lx,F0);mv("G0 Y"+Y(i),F0);mv("G1 X"+sx,Fs);mv("G1 Y"+Y(i,1),Fs);mv("G1 X"+lx,Fs);tool=i}
 else if(tool>=0){var j=tool;o.push("; park T"+(j+1)+": in through the L opening, slide back, pull clamp off");lastF=null;
-mv("G0 X"+dx+" Y"+Y(j,1),F0);mv("G1 X"+sx,Fs);mv("G1 Y"+Y(j),Fs);mv("G1 X"+dx,Fs);tool=-1}return}
+mv("G0 X"+lx,F0);mv("G0 Y"+Y(j,1),F0);mv("G1 X"+sx,Fs);mv("G1 Y"+Y(j),Fs);mv("G1 X"+lx,Fs);tool=-1}return}
 if(/^M30/.test(c)){P(false);o.push("M400","M84 ; motors off","; done");return}
 o.push(l)}}
 function outG(){return MK.out?marlin(G):G}
 function grid(n){var cw=AW/n,ny=Math.max(1,Math.round(AH/cw));return{nx:n,ny:ny,cw:cw,ch:AH/ny}}
 var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320],line:[150,1200],notes:[800,3000]},det={notes:2000,contour:160,pixel:60,circles:80,cc:160,line:700},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
 var MC={teeth:20,pitch:2,spr:200,micro:16,rate:2000,feed:40,acc:800},ST={theme:"light",trav:1,auto:1,spd:1,follow:1};
-try{var sv=JSON.parse(localStorage.getItem("ps")||"{}");for(var q in sv){if(q in ST)ST[q]=sv[q];else if(q in MC)MC[q]=sv[q]}if(sv.psz)PAP.sz=sv.psz;PAP.port=!!sv.pport;if(sv.pturn)PAP.turn=sv.pturn;if(sv.rdock)RK.dock=sv.rdock;if(sv.rpitch)RK.pitch=sv.rpitch}catch(e){}
+try{var sv=JSON.parse(localStorage.getItem("ps")||"{}");for(var q in sv){if(q in ST)ST[q]=sv[q];else if(q in MC)MC[q]=sv[q]}if(sv.psz)PAP.sz=sv.psz;PAP.port=!!sv.pport;if(sv.pturn)PAP.turn=sv.pturn;if(sv.rdock)RK.dock=sv.rdock;if(sv.rpitch&&sv.rpitch!==35)RK.pitch=sv.rpitch}catch(e){}
 setSheet();
 showTrav=!!ST.trav;
 function save(){try{localStorage.setItem("ps",JSON.stringify({theme:ST.theme,trav:ST.trav,auto:ST.auto,spd:ST.spd,follow:ST.follow,teeth:MC.teeth,micro:MC.micro,feed:MC.feed,acc:MC.acc,psz:PAP.sz,pport:PAP.port,pturn:PAP.turn,rdock:RK.dock,rpitch:RK.pitch}))}catch(e){}}
@@ -859,10 +860,11 @@ function program(J){M=[];G=["G21 G90 ; mm, absolute","; G0 pen up, G1 pen down",
 var cx=0,cy=0,acc=0,cd=0,ct=0,tc=0,sk=0,seq=ORDER.filter(function(q){return J[q].length}),head=-1;
 function add(x1,y1,k,p,ln,len){var l=len||Math.hypot(x1-cx,y1-cy);M.push({x0:cx,y0:cy,x1:x1,y1:y1,k:k,p:p,line:ln,l:l,tl:head,s:acc,cd:cd,ct:ct});acc+=l;if(k==="draw")cd+=l;else if(k==="travel")ct+=l;cx=x1;cy=y1}
 function go(x,y,k,t){if(Math.hypot(x-cx,y-cy)<.001)return;add(x,y,k,head,G.push(t+" X"+f(x)+" Y"+f(y))-1)}
-function pick(q){go(dockX(),slotY(q),"travel","G0");add(cx,cy,"pick",q,G.push("M6 T"+(q+1)+" ; pick "+PENS[q].n)-1,12);head=q;tc++}
-function park(){var pq=head;go(dockX(),slotY(pq),"travel","G0");add(cx,cy,"park",pq,G.push("M6 T0 ; park "+PENS[pq].n+" in slot "+(pq+1))-1,12);head=-1}
+function lane(y){go(laneX(),cy,"travel","G0");go(laneX(),y,"travel","G0")}
+function pick(q){lane(slotY(q));add(cx,cy,"pick",q,G.push("M6 T"+(q+1)+" ; pick "+PENS[q].n)-1,12);head=q;tc++}
+function park(){var pq=head;lane(slotY(pq)+MK.side);add(cx,cy,"park",pq,G.push("M6 T0 ; park "+PENS[pq].n+" in slot "+(pq+1))-1,12);head=-1}
 seq.forEach(function(q,si){if(si>0)park();pick(q);J[q].forEach(function(pl){sk++;var a=toM(pl[0][0],pl[0][1]);go(a[0],a[1],"travel","G0");for(var z=1;z<pl.length;z++){a=toM(pl[z][0],pl[z][1]);go(a[0],a[1],"draw","G1")}})});
-if(head>=0)park();go(0,0,"travel","G0");add(cx,cy,"end",head,G.push("M30 ; done")-1,2);
+if(head>=0)park();if(tc)lane(0);go(0,0,"travel","G0");add(cx,cy,"end",head,G.push("M30 ; done")-1,2);
 tot=acc;STAT={sk:sk,draw:cd,trav:ct,tc:tc,lines:G.length}}
 // gcode sheet
 var gp=$("#gcode"),spc=document.createElement("div"),rows=[],sheet=$("#sheet"),curLine=-1,follow=true,fb=$("#follow"),ri;

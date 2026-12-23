@@ -29,7 +29,7 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 **Marlin 2.1.2.5:**
 - Build env `STM32G0B1RE_btt`. XY only, `EXTRUDERS 0`.
 - 80 steps/mm (20T, 2 mm pitch, 200 steps, 1/16 microstepping).
-- Bed X −35…425, Y −5…300.
+- Bed X −29…427, Y −6…303 (frame as in the 3D design: 500 mm rods along the long edge, rods 6 mm into their holders, 30 mm single-bearing carriages).
 - `NUM_SERVOS 1` on PA1; pen moves with `M280 P0 S<angle>`.
 - `SERIAL_PORT 2` = TFT header to the ESP32. `SERIAL_PORT_2 -1` = USB. Both 115200.
 - TMC2209 800 mA, StealthChop.
@@ -40,7 +40,7 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 - AP `ESP3D` / `12345678` at 192.168.0.1.
 - UART on GPIO43 (D6, TX) and GPIO44 (D7, RX).
 
-**Rack geometry:** slots at X −23, clamp parks at X −12, slot Y = 148.5 + (n − 2.5) × spacing.
+**Rack geometry:** slots at X −23, clamp parks at X −12, slot Y = 148.5 + (n − 2.5) × spacing, spacing 45 mm (Y 81, 126, 171, 216). Near the rack the pen lift hits the standing pens, so swaps change Y only at the lane X 8 (`laneX()`) or along a slot's L; `program()` routes pick/park/end through `lane()`.
 
 ## App internals worth knowing
 **Steps and navigation:**
@@ -92,7 +92,7 @@ Every failure has its own user-facing message, and the tests assert those messag
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 168: export 7, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21, usb 19.
+- Run the tests after any app change. All must pass. Current total is 170: export 9, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21, usb 19.
   ```bash
   node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js && node tests/test-text.js && node tests/test-live.js && node tests/test-usb.js
   ```
