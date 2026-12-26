@@ -1,0 +1,81 @@
+"""Shared helpers for the tests: the reference files recorded from the web page, and ways to compare lines."""
+import base64
+import gzip
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
+
+
+def fixture(name):
+    return json.loads(gzip.decompress((HERE / "fixtures" / f"{name}.json.gz").read_bytes()))
+
+
+def pixels(entry):
+    """[nx, ny, base64 rgb] -> uint8 array (ny, nx, 3)."""
+    nx, ny, data = entry
+    return np.frombuffer(base64.b64decode(data), np.uint8).reshape(ny, nx, 3)
+
+
+def bits(data, nx):
+    return np.frombuffer(base64.b64decode(data), np.uint8).reshape(-1, nx)
+
+
+def lines(entry):
+    """Recorded lines -> list of (n, 2) arrays in mm."""
+    v = np.cumsum(np.frombuffer(base64.b64decode(entry["p"]), "<i4").reshape(-1, 2), axis=0) / 1000
+    return np.split(v, np.cumsum(entry["n"])[:-1]) if entry["n"] else []
+
+
+def recorded_sample(cells):
+    """A sample() that hands out the pixels the page read, by grid size."""
+    have = {(c[0], c[1]): pixels(c) for c in cells}
+
+    def sample(nx, ny):
+        return have[nx, ny]
+    return sample
+
+
+def same_lines(got, want, tol=0.02):
+    """Same lines in the same order, every point within tol mm."""
+    assert len(got) == len(want), f"{len(got)} lines, expected {len(want)}"
+    for i, (a, b) in enumerate(zip(got, want)):
+        assert len(a) == len(b), f"line {i}: {len(a)} points, expected {len(b)}"
+        d = np.abs(np.asarray(a) - b).max() if len(b) else 0
+        assert d <= tol, f"line {i} is {d:.3f} mm off"
+
+
+def same_set(got, want, tol=0.02):
+    """Same lines in any order and either direction (a tie between two equally near lines may go the other way)."""
+    assert len(got) == len(want), f"{len(got)} lines, expected {len(want)}"
+
+    def rows(ls):
+        out = []
+        for l in ls:
+            l = np.asarray(l)
+            a, b = l[0], l[-1]
+            out.append((l if (round(a[0], 1), round(a[1], 1)) <= (round(b[0], 1), round(b[1], 1)) else l[::-1]))
+        return out
+    a, b = rows(got), rows(want)
+    ends = np.array([[*l[0], *l[-1], len(l)] for l in b])
+    free = np.ones(len(b), bool)
+    for i, l in enumerate(a):
+        for q in (l, l[::-1]):
+            d = np.abs(ends[:, :4] - [*q[0], *q[-1]]).max(axis=1) + 1e3 * (ends[:, 4] != len(q)) + 1e6 * ~free
+            j = int(d.argmin())
+            if d[j] <= tol:
+                break
+        assert d[j] <= tol, f"line {i} from {l[0]} to {l[-1]} has no partner (nearest {d[j]:.3f})"
+        assert np.abs(q - b[j]).max() <= tol, f"line {i} differs along the way"
+        free[j] = False
+
+
+@pytest.fixture
+def fx():
+    return fixture

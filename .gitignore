@@ -3,3 +3,7 @@ tests/.tmp/
 app/.checkpoints/
 *.zip
 brag-output/work/
+desktop/build/
+desktop/dist/
+__pycache__/
+.pytest_cache/
