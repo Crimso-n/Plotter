@@ -11,11 +11,11 @@
 ```
    X endstop at X = -29          paper: X 0..420, Y 0..297 (A3 landscape)
    |                             origin = top-left paper corner, Y grows "down"
-   v   rack           Y endstop at Y = -5 (top edge)
-  [=]  T1  Y  96 ─┐   +-------------------------------------------+
-  [=]  T2  Y 131  │   | X0,Y0                                     |
-  [=]  T3  Y 166  │   |                                           |
-  [=]  T4  Y 201 ─┘   |                         A3                |
+   v   rack           Y endstop at Y = -6 (top edge)
+  [=]  T1  Y  81 ─┐   +-------------------------------------------+
+  [=]  T2  Y 126  │   | X0,Y0                                     |
+  [=]  T3  Y 171  │   |                                           |
+  [=]  T4  Y 216 ─┘   |                         A3                |
    slots at X -23,    |                                           |
    clamp parks X -12  +-------------------------------------------+ X420,Y297
 ```
@@ -62,7 +62,8 @@ Wi-Fi under Settings. Set the serial baud to 115200 if it asks. The plotter can 
    80 × 100 / measured, then `M92 X.. Y..` and `M500`.
 6. Paper offset: if the square isn't 50 mm from the paper corner, the endstop positions differ from the
    rack sketch. Change `X_MIN_POS`/`Y_MIN_POS` in `make_config.py` and rebuild, or use `M206 X.. Y..` + `M500`.
-7. Tool rack: jog to each slot (`G0 X-23 Y96` …) and check that the clamp lines up before letting a job do pen swaps.
+7. Tool rack, **with no pens in it**: for each slot send `G0 X8`, then `G0 Y81` (126, 171, 216), then `G0 X-23`, and check that the clamp
+   lines up before letting a job do pen swaps. Always go back to X 8 before changing Y.
 
 ## Drawing workflow
 
