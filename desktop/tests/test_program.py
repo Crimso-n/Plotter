@@ -3,7 +3,7 @@ import time
 
 import numpy as np
 import pytest
-from conftest import away, fixture, lines
+from conftest import fixture, lines
 from replay import replay
 
 from drawing_robot.core import arcs, motion, program

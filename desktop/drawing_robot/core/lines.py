@@ -41,7 +41,7 @@ class Lines:
         """Length of the step to each point from the one before it; 0 at the start of a line."""
         d = np.zeros(len(self.points))
         if len(d) > 1:
-            d[1:] = np.hypot(*np.diff(self.points, axis=0).T)
+            d[1:] = np.hypot(*np.diff(self.points[:, :2], axis=0).T)
             d[self.starts[:-1]] = 0
         return d
 

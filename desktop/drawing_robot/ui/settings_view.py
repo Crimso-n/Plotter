@@ -12,10 +12,10 @@ from ..core.settings import CHOICES, RANGES, Settings
 from ..link import usb, wifi
 from ..link.job import Problem
 from . import theme
-from .controls import (NONE, Box, Button, Choices, IconKey, Key, Line, Link, Number, Pick, Row, Scroll, Segments, Select, Stack, Text, Titled, Toggle, size_of)
+from .controls import (NONE, Box, Button, Choices, IconKey, Key, Line, Link, Number, Pick, Row, Scroll, Segments, Select, Stack, Text, Titled, Toggle)
 from .overlay import Over, Panel, Question
 from .steps import Note
-from .theme import box, dot, font, icon, painting, write
+from .theme import box, dot, font, painting, write
 
 FIRMWARE = 80                               # steps per mm that the plotter's firmware is made for
 

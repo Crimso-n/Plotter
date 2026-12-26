@@ -87,5 +87,32 @@ const save = (name, obj) => { const b = zlib.gzipSync(JSON.stringify(obj), { lev
     run('poster', { mode: 'contour', det: 32 }); run('one pen', { mode: 'pixel', col: 0, det: 14 }); run('a5 portrait', { mode: 'circles', det: 10, img: 2 }, true, { sz: 'A5', turn: 'ccw', mk: { up: 95, dn: 40, wait: 200, trav: 90, swap: 10 }, mc: { feed: 30, acc: 500 } });
     Object.assign(t.MK, mk); Object.assign(t.MC, mc); t.PAP.port = false; t.PAP.sz = 'A3'; t.PAP.turn = 'cw'; t.setSheet(); return R;
   }));
+  if (want('models')) save('models', await page.evaluate(() => {
+    const t = __t, R = [], M = t.MESH(), base = { m3: 0, sty3: 'layers', L3: 24, SP3: 1.8, AX3: 2, AMP3: 24, ST3: false, pB: -1, p3: 3 }; t.penSync(); t.opts({ src: '3d' });
+    const add = (o, turn, port) => { t.PAP.port = !!port; t.setSheet(); o = Object.assign({}, base, o); t.src3(o); const m = M[o.m3], was = m.r; if (turn) m.r = turn; const J = t.gen(); R.push({ o, turn: m.r, port: !!port, jobs: [0, 1, 2, 3].map(q => enc(J[q])) }); m.r = was };
+    for (const m3 of [0, 1, 2]) { add({ m3 }); add({ m3, ST3: true }) }
+    add({ m3: 1, ST3: true, pB: 0, L3: 40, AX3: 0, p3: 1 }, [-30, 20, 65]); add({ m3: 2, L3: 60, AX3: 1, ST3: true }, [-80, 10, 200], true);
+    add({ m3: 0, sty3: 'relief' }); add({ m3: 1, sty3: 'relief', SP3: 2.5, AMP3: 40 }, [-40, 15, 30]); add({ m3: 2, sty3: 'moire', SP3: 3 }); add({ m3: 1, sty3: 'moire', SP3: 2.2, AMP3: 12 }, null, true);
+    t.PAP.port = false; t.setSheet(); t.opts({ src: 'img' }); return R;
+  }));
+  if (want('maps')) save('maps', await page.evaluate(() => {
+    const t = __t, R = [], base = { msel: 0, MM: 'topo', MWT: .8, MGAP: 1, MHT: 18, MTL: 45 }; t.penSync(); t.opts({ src: 'map' });
+    const run = (name, o, more) => { o = Object.assign({}, base, o); const m = t.MAPS()[o.msel]; o.MST = o.MST || t.autoStep(m); t.srcM(o); const J = t.gen(); R.push(Object.assign({ name, o, sheet: t.sheet(), size: t.PAP.sz, port: t.PAP.port, low: m.zmin, high: m.zmax, note: m.note, jobs: [0, 1, 2, 3].map(q => enc(J[q])) }, more)) };
+    run('run', {}); run('run', { MM: '3d' }); run('climb', { msel: 1 }); run('climb', { msel: 1, MM: '3d', MTL: 30, MHT: 34, MWT: 1.6, MGAP: 0 });
+    const route = []; for (let i = 0; i < 700; i++) { const a = i / 90; route.push([14.5 + .02 * Math.cos(a) * (1 + i / 900), 46.05 + .012 * Math.sin(a * 1.3), 320 + 90 * Math.sin(a / 2) + i / 8]) }
+    const files = [['heights', route, null], ['flat', route.map(p => [p[0], p[1], 0]), null]], g0 = CanvasRenderingContext2D.prototype.getImageData; let read = null;
+    CanvasRenderingContext2D.prototype.getImageData = function (x, y, w, h) { const d = g0.call(this, x, y, w, h); read = [w, h, rgb(d.data)]; return d };
+    files.push(['picture', null, t.SRC()[7].c], ['both', route, t.SRC()[7].c]);
+    for (const [name, pts, hm] of files) { read = null; t.MAPS()[2] = t.mapObj('Your data', pts, hm); run(name, { msel: 2 }, { route: name === 'flat' || name === 'picture' ? null : pts, read: hm ? read : null }) }
+    CanvasRenderingContext2D.prototype.getImageData = g0; t.MAPS().length = 2; t.srcM({ msel: 0 }); t.opts({ src: 'img' }); return R;
+  }));
+  if (want('shapes')) save('shapes', await page.evaluate(() => {
+    const t = __t, keep = JSON.stringify(t.shapes()), R = []; t.penSync();
+    const p = (n, o) => Object.assign({ m: 'step', n, dx: 0, dy: 0, dr: 0, ds: 0, dw: 0, dc: [0, 0, 0, 0] }, o), s = o => Object.assign({ x: 200, y: 140, s: 60, r: 0, w: .8, sd: 6, c: [0, 0, 0, 100] }, o);
+    const sets = { start: JSON.parse(keep), solid: [s({ t: 'circle', p: p(3, { m: 'same', dx: 20, dy: 5, ds: 9 }) }), s({ t: 'square', x: 90, r: 20, w: 2, c: [0, 100, 0, 0], p: p(1) }), s({ t: 'line', y: 60, s: 150, r: 200, w: 1.2, p: p(5, { dy: 7, dr: 3 }) })],
+      mixed: [s({ t: 'ngon', sd: 5, s: 80, c: [30, 0, 80, 10], w: 1, p: p(9, { dx: 6, dy: -4, dr: 7, ds: -6, dw: .1, dc: [8, 3, -9, 0] }) }), s({ t: 'circle', x: 330, y: 200, s: 90, c: [2, 97, 50, 0], w: .45, p: p(4, { ds: -30 }) }), s({ t: 'line', x: 60, y: 60, s: 70, r: 45, c: [60, 0, 0, 0], p: p(1) })] };
+    for (const name in sets) { t.shapes(sets[name]); const J = t.djobs(); R.push({ name, shapes: sets[name], sheet: t.sheet(), jobs: [0, 1, 2, 3].map(q => enc(J[q])) }) }
+    t.shapes(JSON.parse(keep)); return R;
+  }));
   await browser.close(); fs.rmSync(dir, { recursive: true, force: true });
 })().catch(e => { console.error(e); process.exit(1) });

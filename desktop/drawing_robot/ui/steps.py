@@ -3,14 +3,13 @@ from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetricsF, QImage, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication, QPlainTextEdit, QWidget
 
-from ..core.documents import DocumentError
 from ..core.hand import GAP, SIZE
-from ..core.picture import ASSETS, PictureError, samples
+from ..core.picture import ASSETS, samples
 from ..core.settings import CHOICES
 from ..core.sheet import PAPERS
 from ..core.styles import DETAIL
 from . import theme
-from .controls import (NONE, Box, Button, IconKey, Key, Link, Order, PenDots, PlayKey, Progress, Rail, Readout, Row, Rows, Scroll, Segments, Slider, Stack,
+from .controls import (NONE, IconKey, Key, Link, Order, PenDots, PlayKey, Progress, Rail, Readout, Row, Rows, Scroll, Segments, Slider, Stack,
                        Tabs, Text, Thumbs, Toggle, glue)
 from .theme import box, font, icon, painting, write
 from .work import clock, metres

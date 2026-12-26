@@ -99,6 +99,16 @@ def same_drawing(got, want, exact=.9, worst=1.0):
     assert (off < .002).mean() >= exact, f"only {(off < .002).sum()} of {len(off)} lines are equal"
 
 
+def off(got, want, tol=.05):
+    """How much of the way along some lines is further than tol from every line of the others: 0 to 1."""
+    from drawing_robot.core.lines import Lines
+    from drawing_robot.core.parts import close_to, finer
+    got, want = (l if isinstance(l, Lines) else Lines.of([np.asarray(q) for q in l]) for l in (got, want))
+    if not len(got) or not len(want):
+        return float(len(got) > 0)
+    return float((~close_to(want, tol, finer(got, .5).points)).mean())
+
+
 @pytest.fixture
 def fx():
     return fixture

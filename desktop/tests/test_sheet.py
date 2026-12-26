@@ -5,7 +5,7 @@ import time
 import numpy as np
 import pytest
 import tour
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF
 from PySide6.QtGui import QColor
 
 from drawing_robot.core.lines import EMPTY, Lines

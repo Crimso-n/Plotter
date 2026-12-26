@@ -4,8 +4,10 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import ink, masks
+from .heights import level_lines
 from .ink import rounded
 from .lines import EMPTY, Lines, edge_smooth, join, order, pixel_lines
+from .parts import close_to
 from .pens import ANGLE, OFFSET, brightness
 
 AREAS = 8                                   # colours in Contour
@@ -146,40 +148,17 @@ def spiral(size, a, width):
 
 # ---------- Contour with one pen: lines of equal brightness, like the height lines on a map
 
-# which sides of a cell (0 top, 1 right, 2 bottom, 3 left) a line crosses, by which corners are brighter (8 4 2 1 = clockwise from top left)
-CROSS = [[], [(3, 2)], [(2, 1)], [(3, 1)], [(0, 1)], [(0, 3), (2, 1)], [(0, 2)], [(0, 3)],
-         [(0, 3)], [(0, 2)], [(0, 1), (3, 2)], [(0, 1)], [(3, 1)], [(2, 1)], [(3, 2)], []]
-
-
 def height_lines(sample, sheet, n, check=go_on):
     nx, ny, sx, sy = grid(sheet, n)
     v = brightness(sample(nx + 1, ny + 1)).astype(np.float32).astype(float)
     lo, hi = v.min(), v.max()
     if hi - lo < 1e-6:
         return EMPTY
-    tl, tr, bl, br = v[:-1, :-1], v[:-1, 1:], v[1:, :-1], v[1:, 1:]
-    j, i = np.mgrid[0:ny, 0:nx]
-    out = []
+    out = EMPTY
     for k in range(1, 9):
         check()
-        lv = lo + (hi - lo) * k / 9
-        kind = (tl > lv) * 8 | (tr > lv) * 4 | (br > lv) * 2 | (bl > lv) * 1
-        with np.errstate(divide="ignore", invalid="ignore"):
-            sides = np.stack((np.stack(((i + (lv - tl) / (tr - tl)) * sx, j * sy), -1), np.stack(((i + 1) * sx, (j + (lv - tr) / (br - tr)) * sy), -1),
-                              np.stack(((i + (lv - bl) / (br - bl)) * sx, (j + 1) * sy), -1), np.stack((i * sx, (j + (lv - tl) / (bl - tl)) * sy), -1)), 2)
-        pieces, at = [], []
-        for c, cross in enumerate(CROSS):
-            jj, ii = np.nonzero(kind == c) if cross else ((), ())
-            for q, (a, b) in enumerate(cross):
-                pieces.append(np.stack((sides[jj, ii, a], sides[jj, ii, b]), 1))
-                at.append((jj * nx + ii) * 2 + q)
-        pieces, at = np.concatenate(pieces), np.concatenate(at)
-        pieces = pieces[np.argsort(at)]
-        key = rounded(pieces * 100).astype(np.int64)
-        key = key[..., 0] * 100003 + key[..., 1]
-        ends = pieces.reshape(-1, 2)
-        out += [ends[c] for c in join(key[:, 0], key[:, 1]) if len(c) > 2]
-    return Lines.of(out)
+        out = out + level_lines(v, lo + (hi - lo) * k / 9, sx, sy)
+    return out.pick(np.flatnonzero(np.diff(out.starts) > 2))
 
 
 # ---------- Contour with all pens: areas of one colour, hatched and outlined
@@ -368,32 +347,3 @@ def edge_lines(sample, sheet, n, drawn, check=go_on):
         return lines
     twice = np.bincount(np.repeat(np.arange(len(lines)), np.diff(lines.starts)), close_to(drawn, .8, lines.points))
     return lines.pick(np.flatnonzero(twice < np.diff(lines.starts) * .6))
-
-
-def close_to(lines, r, points):
-    """Which points are within r of these lines (checked every r / 2 along them)."""
-    a, b = lines.points[:-1], lines.points[1:]
-    inside = np.ones(len(a), bool)
-    inside[lines.starts[1:-1] - 1] = False                      # not from the end of one line to the start of the next
-    a, b = a[inside], b[inside]
-    n = np.maximum(1, np.ceil(np.hypot(*(b - a).T) / (r / 2))).astype(int)
-    k = np.arange((n + 1).sum()) - np.repeat(np.cumsum(n + 1) - (n + 1), n + 1)
-    on = np.repeat(a, n + 1, axis=0) + np.repeat(b - a, n + 1, axis=0) * (k / np.repeat(n, n + 1))[:, None]
-    wide = 1 << 20
-
-    def cell(p, dx=0, dy=0):
-        q = np.floor(p / r).astype(np.int64) + (dx + 1000, dy + 1000)
-        return q[:, 1] * wide + q[:, 0]
-
-    key = cell(on)
-    sort = np.argsort(key)
-    key, on, near = key[sort], on[sort], np.zeros(len(points), bool)
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            want = cell(points, dx, dy)
-            lo, hi = np.searchsorted(key, want, "left"), np.searchsorted(key, want, "right")
-            n = hi - lo
-            who = np.repeat(np.arange(len(points)), n)
-            j = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n) + np.repeat(lo, n)
-            near[who[np.hypot(*(on[j] - points[who]).T) < r]] = True
-    return near

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QComboBox, QLabel, 
 from drawing_robot.core.settings import Settings
 from drawing_robot.link import usb
 from drawing_robot.ui import controls, settings_view, sheet_view, steps, theme, window
-from drawing_robot.ui.controls import Number, focusable
+from drawing_robot.ui.controls import Number
 from drawing_robot.ui.window import Window
 from drawing_robot.ui.work import Work
 
