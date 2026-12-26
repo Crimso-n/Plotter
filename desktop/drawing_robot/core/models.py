@@ -1,7 +1,7 @@
 """3D models drawn with lines: cut into slices, as a relief, or as a relief with rings of equal height (moiré)."""
 import re
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +14,7 @@ from .parts import aside, fewer, finer, kept, seen_part
 
 FILL = .84                                  # how much of the sheet a model takes
 TOO_MANY = 3_000_000                        # triangles
+LIGHT, COARSE = 40_000, 80                  # with more triangles than this it is turned as a copy made of this many cells
 LAYERS, SPACING, LIFT = (4, 80), (1, 4), (2, 40)
 
 
@@ -25,7 +26,21 @@ class ModelError(Exception):
 class Model:
     name: str
     triangles: np.ndarray                   # (n, 3 corners, 3), within -1 to 1, Z up
-    turn: tuple = (-55, 0, 0)               # degrees around X, Y and Z; around Z first
+    turn: tuple = (-55, 0, 0)               # degrees around X, Y and Z, around Z first: how it is shown at the beginning
+
+    @cached_property
+    def light(self):
+        """Its triangles, or fewer if there are many: all corners in a cell of a coarse grid become one, in their middle."""
+        t, n = self.triangles, COARSE + 1
+        if len(t) <= LIGHT:
+            return t
+        cell = np.ravel_multi_index(rounded((t + 1) * (COARSE / 2)).astype(int).reshape(-1, 3).T, (n, n, n))
+        count = np.maximum(np.bincount(cell, minlength=n ** 3), 1)
+        middle = np.stack([np.bincount(cell, t[..., k].ravel(), n ** 3) / count for k in range(3)], axis=1)
+        three = np.sort(cell.reshape(-1, 3), axis=1)
+        three = three[(three[:, 0] < three[:, 1]) & (three[:, 1] < three[:, 2])]
+        three = three[np.unique(three @ np.array([1 << 42, 1 << 21, 1]), return_index=True)[1]]
+        return middle[three].astype(np.float32)
 
 
 @dataclass(frozen=True)
@@ -196,10 +211,10 @@ def _front(x, y, z, n, check):
     return out.reshape(n, n)
 
 
-def picture(model, sheet, fine=2.0):
-    """The shaded model on white paper, as an image of the sheet. fine: pixels per mm."""
+def picture(model, turn, sheet, fine=2.0, light=False):
+    """The shaded model on white paper, as an image of the sheet. fine: pixels per mm; light: quickly, with fewer triangles."""
     n = int(max(sheet.w, sheet.h) * fine)
-    view = View(model.triangles, model.turn, sheet, n)
+    view = View(model.light if light else model.triangles, turn, sheet, n)
     grey = np.where(view.there, 60 + 172 * view.shade(), 255).astype(np.uint8)
     im, w, h = Image.fromarray(grey), sheet.w * fine, sheet.h * fine
     return im.crop([round(v) for v in ((n - w) / 2, (n - h) / 2, (n + w) / 2, (n + h) / 2)]).convert("RGB")

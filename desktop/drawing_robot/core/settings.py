@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from .pens import Pen, Rack, default_library
+from .shapes import Shape
 from .sheet import PAPERS, RackPlace, Sheet
 
 # name: (lowest, highest, step)
@@ -49,6 +50,7 @@ class Settings:
     play_speed: int = 1
     show_travel: bool = False
     autoplay: bool = True
+    shapes: list | None = None            # what was drawn with shapes; None: nothing yet
     window: str = ""                      # where the window was, in Qt's own words
 
     @property
@@ -106,6 +108,8 @@ class Settings:
                     return False
                 self.library = pens
                 self.slots = [i if any(p.id == i for p in pens) else pens[0].id for i in self.slots]
+            elif name == "shapes":
+                self.shapes = None if v is None else [Shape.read(d) for d in v]
             elif name == "slots":
                 if len(v) != 4 or not all(isinstance(i, str) for i in v):
                     return False

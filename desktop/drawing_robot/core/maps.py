@@ -37,13 +37,18 @@ class Map:
         """Whether the file says how high the route goes."""
         return len(self.route) > 1 and np.abs(self.route[:, 2] - self.route[0, 2]).max() > .5
 
+    @property
+    def flat(self):
+        """Whether there is nothing to draw but the route."""
+        return not (self.hills or self.picture or self.climbs())
+
     def words(self):
         """Where the ground comes from."""
-        if self.hills:
-            return "An example, with made-up hills."
         if self.picture:
             return "The hills come from your picture: bright is high. " + (
-                "They go from the lowest to the highest point of your route." if self.climbs() else f"They go from {SCALE[0]} to {SCALE[1]} m.")
+                "They go from the lowest to the highest point of the route." if self.climbs() else f"They go from {SCALE[0]} to {SCALE[1]} m.")
+        if self.hills:
+            return "An example, with made-up hills."
         if self.climbs():
             return "The hills are worked out from the heights along your route."
         return "This file has no heights, so only the route is drawn."
@@ -53,7 +58,7 @@ class Map:
 class Terrain:
     """How a map is drawn."""
     tilted: bool = False                    # seen at an angle instead of from above
-    step: float = 10                        # height between two lines, m
+    step: float = 0                         # height between two lines, m; 0: what suits the ground
     lift: float = 18                        # from the lowest to the highest place when tilted, mm
     tilt: float = 45                        # degrees
     width: float = .8                       # of the route, mm
@@ -142,7 +147,7 @@ def maps():
     run = _hills([(28, 68, 120, 20), (72, 30, 95, 24), (55, 55, 40, 30), (85, 80, 70, 16)], 20, .4)
     t = np.arange(141) / 140 * 2 * np.pi
     x, y = 50 + 30 * np.cos(t) + 7 * np.cos(3 * t), 52 + 24 * np.sin(t) + 6 * np.sin(2 * t)
-    out = [Map("Demo run", np.stack((x, y, run(x, y)), axis=1), run)]
+    out = [Map("Run", np.stack((x, y, run(x, y)), axis=1), run)]
     climb = _hills([(68, 36, 260, 20), (68, 36, 80, 8), (30, 66, 55, 9), (46, 52, 70, 9), (14, 80, 12, 5), (84, 78, 38, 9), (20, 30, 30, 10),
                     (40, 20, 34, 8), (88, 22, 26, 7), (52, 84, 28, 8), (78, 56, 36, 8), (10, 50, 24, 7), (60, 92, 22, 6), (34, 38, 22, 6),
                     (90, 52, 18, 6), (24, 92, 20, 6)], 10, .15)
@@ -151,7 +156,7 @@ def maps():
         w = np.concatenate((w[:1], np.stack((.75 * w[:-1] + .25 * w[1:], .25 * w[:-1] + .75 * w[1:]), axis=1).reshape(-1, 2), w[-1:]))
     t = np.arange(len(w)) / (len(w) - 1)
     p = _sideways(w, np.where(t > .45, 1.4 * np.sin(t * 46) * (1 - t) * 1.8, 0))        # zigzags near the top
-    return out + [Map("Mountain climb", np.column_stack((p, climb(p[:, 0], p[:, 1]))), climb, step=10)]
+    return out + [Map("Mountain", np.column_stack((p, climb(p[:, 0], p[:, 1]))), climb, step=10)]
 
 
 def _sideways(p, by):
@@ -237,12 +242,12 @@ def trace_map(map, how, sheet, rack, check=lambda: None, ground=None):
     lines, fifth, path = EMPTY, EMPTY, ground.path()
     route = EMPTY if path is None else Lines.of([path])
     ends = [] if path is None else [path[:1], path[-1:]]
-    view = Tilted(ground, how) if how.tilted else None
-    if ground.high - ground.low > .5:
-        for k in range(int(np.ceil(ground.low / how.step)), int(np.floor(ground.high / how.step)) + 1):
+    view, step = Tilted(ground, how) if how.tilted and not map.flat else None, how.step or ground.step
+    if not map.flat:
+        for k in range(int(np.ceil(ground.low / step)), int(np.floor(ground.high / step)) + 1):
             check()
-            l = level_lines(ground.heights, k * how.step, ground.cell, ground.cell)
-            l = view.seen(l, k * how.step, .25)[0] if view else l
+            l = level_lines(ground.heights, k * step, ground.cell, ground.cell)
+            l = view.seen(l, k * step, .25)[0] if view else l
             if k % 5:
                 lines = lines + l
             else:

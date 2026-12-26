@@ -54,6 +54,18 @@ class Shape:
         """How far it goes from its middle."""
         return self.size * (.5 ** .5 if self.kind == "square" else .5)
 
+    def refit(self, old, new):
+        """The same shape on another sheet, where it takes as much room as on the old one."""
+        k = min(new.w, new.h) / min(old.w, old.h)
+        return replace(self, x=self.x * new.w / old.w, y=self.y * new.h / old.h, size=self.size * k, dx=self.dx * k, dy=self.dy * k, dsize=self.dsize * k)
+
+    def away(self, x, y):
+        """How far a place is from its line."""
+        p = self.points()
+        d, v = np.diff(p, axis=0), (x, y) - p[:-1]
+        t = np.clip((v * d).sum(axis=1) / np.maximum((d * d).sum(axis=1), 1e-9), 0, 1)
+        return max(0, np.hypot(*(v - t[:, None] * d).T).min() - self.width / 2)
+
     def points(self, out=0):
         """Its line, or one that runs beside it, `out` mm further out."""
         a, r = np.radians(self.turn), self.size / 2
@@ -85,6 +97,28 @@ def only(pen):
     return tuple(100 * (p == pen) for p in range(4))
 
 
+def hit(shapes, x, y, near):
+    """The number of the shape at this place: the one whose line is nearest and not further than `near`, or else the smallest one
+    around it. -1: there is none."""
+    line, around, smallest = -1, -1, np.inf
+    for n, shape in enumerate(shapes):
+        for i in range(shape.copies):
+            s = shape.copy(i)
+            far = np.hypot(x - s.x, y - s.y)
+            if far <= s.reach() + s.width / 2 + near:
+                if (away := s.away(x, y)) <= near:
+                    near, line = away, n
+                if s.kind != "line" and far < s.size / 2 and s.size <= smallest:
+                    smallest, around = s.size, n
+    return line if line >= 0 else around
+
+
+def shares(colour, rack):
+    """How much of each pen that is on makes a colour, %. If none of its pens is, the nearest one takes their place."""
+    use = [c if on else 0 for c, on in zip(colour, rack.on)]
+    return only(rack.one(int(np.argmax(colour)))) if max(use) < FEWEST <= max(colour) else use
+
+
 def trace_shapes(shapes, rack, check=lambda: None):
     """Lines for each of the four pens, in mm on the upright sheet."""
     out = [[] for _ in range(4)]
@@ -92,10 +126,7 @@ def trace_shapes(shapes, rack, check=lambda: None):
         for i in range(shape.copies):
             check()
             s = shape.copy(i)
-            share = [c if on else 0 for c, on in zip(s.colour, rack.on)]
-            if max(share) < FEWEST <= max(s.colour):            # none of its pens is on
-                share = only(rack.one(int(np.argmax(s.colour))))
-            for p, c in enumerate(share):
+            for p, c in enumerate(shares(s.colour, rack)):
                 pen = rack.pens[p].width
                 if c > MOST:
                     by = passes(s.width, pen)                   # in one go, however wide: round and round, or there and back

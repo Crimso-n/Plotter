@@ -14,9 +14,10 @@ from drawing_robot.core.maps import Ground, Map, MapError, Terrain, maps, on_gro
 from drawing_robot.core.models import Model, ModelError, Solid, models, open_model, picture, trace_model
 from drawing_robot.core.parts import close_to, fewer, finer, kept, seen_part, thick
 from drawing_robot.core.pens import Rack, default_library
+from drawing_robot.core.picture import samples
 from drawing_robot.core.program import make_program
 from drawing_robot.core.settings import Settings
-from drawing_robot.core.shapes import Shape, dashes, fresh, only, starter, trace_shapes
+from drawing_robot.core.shapes import Shape, dashes, fresh, hit, only, starter, trace_shapes
 from drawing_robot.core.sheet import Sheet
 from drawing_robot.core.styles import Cancelled
 
@@ -156,17 +157,13 @@ def test_flat_and_tiny_models_do_not_stop_the_program():
         for look in ("slices", "relief", "moire"):
             for sheet in (Sheet(), Sheet("A6", True)):
                 trace_model(flat, turn, Solid(look), sheet, CMYK)
-        picture(replace_turn(flat, turn), Sheet())
-
-
-def replace_turn(m, turn):
-    return Model(m.name, m.triangles, turn)
+        picture(flat, turn, Sheet())
 
 
 def test_the_shaded_model_covers_what_its_lines_cover():
     for port in (False, True):
         sheet, m = Sheet("A4", port), models()[2]
-        im = np.asarray(picture(m, sheet).convert("L")) < 250
+        im = np.asarray(picture(m, m.turn, sheet).convert("L")) < 250
         assert im.shape == (sheet.h * 2, sheet.w * 2)
         y, x = np.nonzero(im)
         p = trace_model(m, m.turn, Solid(layers=60, see_through=True), sheet, CMYK)[3].points
@@ -187,11 +184,21 @@ def test_a_large_model_is_quick(tmp_path):
     start = time.perf_counter()
     m = open_model(tmp_path / "big.stl")
     took = [time.perf_counter() - start]
-    for work in (lambda: picture(m, Sheet(), .5), lambda: trace_model(m, m.turn, Solid(), Sheet(), CMYK), lambda: trace_model(m, m.turn, Solid("moire"), Sheet(), CMYK)):
+    for work in (lambda: picture(m, m.turn, Sheet(), .8, light=True), lambda: trace_model(m, m.turn, Solid(), Sheet(), CMYK), lambda: trace_model(m, m.turn, Solid("moire"), Sheet(), CMYK)):
         start = time.perf_counter()
         work()
         took.append(time.perf_counter() - start)
     assert took[1] < 1 and max(took) < 3, took               # a tenth of this when the computer has nothing else to do
+
+
+def test_a_large_model_is_turned_with_fewer_triangles():
+    m, sheet = Model("Big", big() / 1.05), Sheet()
+    assert 5_000 < len(m.light) < 50_000 and np.abs(m.light).max() <= 1
+    a, b = (np.asarray(picture(m, (-50, 0, 20), sheet, 1, light).convert("L")).astype(int) for light in (False, True))
+    both = (a < 255) & (b < 255)
+    assert both.sum() > .97 * (a < 255).sum() and np.abs(a - b)[both].mean() < 14        # hardly to be told apart
+    small = models()[0]
+    assert small.light is small.triangles
 
 
 def test_a_newer_wish_ends_the_older_one():
@@ -255,7 +262,7 @@ def test_maps_equal_the_page(i, monkeypatch):
 def test_no_line_comes_near_the_route():
     for tilted in (False, True):
         for m in maps():
-            how = Terrain(tilted, step=m.step or 10, width=2, gap=3)
+            how = Terrain(tilted, width=2, gap=3)
             jobs = trace_map(m, how, Sheet(), CMYK)
             assert off(jobs[1], jobs[3], how.gap - .01) == 1 and off(jobs[3], jobs[1], how.gap - .01) == 1
             open_ = [l for l in jobs[3] if np.abs(l[0] - l[-1]).max() > .5]
@@ -327,9 +334,11 @@ def test_a_missing_route():
 def test_a_route_without_heights():
     m = Map("flat", on_ground(np.array(WAY) * (1, 1, 0)))
     assert m.words() == "This file has no heights, so only the route is drawn."
+    assert "bright is high" in replace(m, picture=samples()[0]).words() and "bright is high" in replace(maps()[0], picture=samples()[0]).words()
     jobs = trace_map(m, Terrain(), Sheet("A4"), CMYK)
     assert len(jobs[1]) == 3 and not len(jobs[3])
-    assert len(trace_map(m, Terrain(tilted=True), Sheet("A4"), CMYK)[3]) <= 3       # the front edge of the flat ground
+    assert m.flat and not any(q.flat for q in maps())
+    assert not len(trace_map(m, Terrain(tilted=True), Sheet("A4"), CMYK)[3])        # flat ground is not worth looking at from the side
 
 
 def test_a_watch_that_stood_still():
@@ -437,6 +446,33 @@ def test_shapes_survive_saving():
         with pytest.raises(ValueError):
             Shape.read(bad)
     assert only(2) == (0, 0, 100, 0)
+
+
+def test_the_shape_under_the_mouse():
+    big, small = Shape("square", 100, 100, 80), Shape("circle", 90, 100, 10)
+    line = Shape("line", 200, 100, 50, turn=90)
+    row = Shape("circle", 250, 50, 10, copies=5, dx=30)
+    for shapes in ([big, small, line, row], [small, big, row, line]):
+        at = lambda x, y: shapes[n] if (n := hit(shapes, x, y, 3)) >= 0 else None
+        assert at(140, 90) is big and at(61.5, 100) is big      # its line, from both sides
+        assert at(120, 120) is big                              # inside it, far from any line
+        assert at(90, 104) is small and at(90, 100) is small    # the smaller one inside, whichever was added last
+        assert at(202, 110) is line and at(208, 100) is None    # a line has no inside
+        assert at(370, 50) is row and at(265, 50) is None       # its last copy, and between two of them
+        assert at(10, 10) is None
+    assert hit([], 5, 5, 3) == -1
+    assert hit([small, replace(small)], 90, 100, 3) == 1           # of two equal ones the one on top
+
+
+def test_shapes_go_along_to_other_paper():
+    s = starter(Sheet("A3"))
+    small = s.refit(Sheet("A3"), Sheet("A6"))
+    assert (small.x, small.y) == pytest.approx((74, 52.5)) and small.size / s.size == pytest.approx(105 / 297) and small.dsize < s.dsize
+    assert (small.width, small.dturn, small.copies) == (s.width, s.dturn, s.copies)
+    upright = replace(s, x=100).refit(Sheet("A3"), Sheet("A3", True))
+    assert (upright.x, upright.y, upright.size) == pytest.approx((100 * 297 / 420, 210, s.size))
+    back = small.refit(Sheet("A6"), Sheet("A3"))
+    assert (back.x, back.y, back.size, back.dsize) == pytest.approx((s.x, s.y, s.size, s.dsize))
 
 
 # ----- the tools they share

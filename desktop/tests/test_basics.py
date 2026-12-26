@@ -7,6 +7,7 @@ from conftest import fixture
 from drawing_robot.core.lines import Lines, order
 from drawing_robot.core.pens import PEN_TYPES, Pen, Rack
 from drawing_robot.core.settings import Settings
+from drawing_robot.core.shapes import Shape
 from drawing_robot.core.sheet import RackPlace, Sheet
 
 B = fixture("basics")
@@ -45,6 +46,7 @@ def test_settings_survive_a_restart(tmp_path):
     s.portrait, s.pen_up, s.port = True, 95, "COM7"
     s.library.append(Pen("x1", "Moder flomaster č", "marker", "#1f35ff", 1.0, .85))
     s.slots[2] = "x1"
+    s.shapes = [Shape("circle", 10, 20.5, colour=(0, 50, 0, 100)), Shape("line", copies=3, dturn=5)]
     s.save(f)
     t = Settings.load(f)
     assert t == s and t.rack().pens[2].name == "Moder flomaster č"
@@ -58,13 +60,13 @@ def test_defaults_match_the_machine():
     assert [p.name for p in s.rack().pens] == ["Cyan", "Magenta", "Yellow", "Black"]
 
 
-@pytest.mark.parametrize("text", ["{", "[]", "null", '{"pen_up": "high", "library": 5}', '{"library": [{"id": 1}], "slots": ["zz"]}', '{"on": [false,false,false,false]}', ""])
+@pytest.mark.parametrize("text", ["{", "[]", "null", '{"pen_up": "high", "library": 5}', '{"library": [{"id": 1}], "slots": ["zz"]}', '{"on": [false,false,false,false]}', '{"shapes": [{"kind": "star"}]}', ""])
 def test_damaged_settings_never_stop_the_program(tmp_path, text):
     f = tmp_path / "settings.json"
     f.write_text(text, encoding="utf8")
     s = Settings.load(f)
     assert s.pen_up == 90 and len(s.library) == 4 and any(s.on) and len(s.rack().pens) == 4
-    assert (tmp_path / "settings.damaged.json").read_text(encoding="utf8") == text
+    assert (tmp_path / "settings.damaged.json").read_text(encoding="utf8") == text and s.shapes is None
 
 
 def test_settings_from_an_older_or_newer_version(tmp_path):
