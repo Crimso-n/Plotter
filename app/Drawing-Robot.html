@@ -555,8 +555,8 @@ g.beginPath();g.moveTo(12,18);g.lineTo(66,18);g.lineTo(74,26);g.lineTo(74,62);g.
 g.lineWidth=.18;g.setLineDash([3,1,.6,1]);g.beginPath();g.moveTo(7,44);g.lineTo(79,44);g.moveTo(43,13);g.lineTo(43,67);g.stroke();g.setLineDash([]);
 function arrow(x,y,a){g.beginPath();g.moveTo(x,y);g.lineTo(x+2.2*Math.cos(a+.3),y+2.2*Math.sin(a+.3));g.lineTo(x+2.2*Math.cos(a-.3),y+2.2*Math.sin(a-.3));g.closePath();g.fill()}
 g.lineWidth=.2;g.beginPath();g.moveTo(12,64);g.lineTo(12,73);g.moveTo(74,64);g.lineTo(74,73);g.moveTo(12,71);g.lineTo(74,71);g.moveTo(76,18);g.lineTo(85,18);g.moveTo(76,62);g.lineTo(85,62);g.moveTo(83,18);g.lineTo(83,62);
-g.moveTo(49.4,37.6);g.lineTo(58,29);g.lineTo(66,29);g.stroke();arrow(12,71,0);arrow(74,71,Math.PI);arrow(83,18,Math.PI/2);arrow(83,62,-Math.PI/2);arrow(49.4,37.6,-Math.PI/4);
-g.font="600 4.2px Arial,Helvetica,sans-serif";g.textAlign="center";g.fillText("62",43,69.5);g.fillText("Ø18",62,27.5);g.save();g.translate(81.5,40);g.rotate(-Math.PI/2);g.fillText("44",0,0);g.restore();
+g.moveTo(49.4,50.4);g.lineTo(56,57);g.lineTo(66,57);g.stroke();arrow(12,71,0);arrow(74,71,Math.PI);arrow(83,18,Math.PI/2);arrow(83,62,-Math.PI/2);arrow(49.4,50.4,Math.PI/4);
+g.font="600 4.2px Arial,Helvetica,sans-serif";g.textAlign="center";g.fillText("62",43,69.5);g.fillText("Ø18",61.5,55.5);g.save();g.translate(81.5,40);g.rotate(-Math.PI/2);g.fillText("44",0,0);g.restore();
 g.lineWidth=.35;g.strokeRect(92,18,9,44);g.lineWidth=.2;g.setLineDash([1.2,.8]);g.beginPath();g.moveTo(92,35);g.lineTo(101,35);g.moveTo(92,53);g.lineTo(101,53);g.stroke();g.setLineDash([]);
 g.lineWidth=.3;g.strokeRect(88,68,26,10);g.beginPath();g.moveTo(88,73);g.lineTo(114,73);g.stroke();g.font="600 3.4px Arial,Helvetica,sans-serif";g.fillText("BRACKET",101,72);g.fillText("1:2  STEEL",101,77)})},
 {n:"Notes",m:"notes",get c(){return this._c||(this._c=notesPic())}},
@@ -782,7 +782,7 @@ return out}
 // character-sized blobs on a fine grid, each traced on its own; returns the lines and a coarse mask of where they are
 function textLines(n,g,LC){var sw=SRC[img].c.width,nh=Math.min(3000,n*4,Math.round(sw*2));if(nh<n*1.5)return null;
 var h=grid(nh),nx=h.nx,ny=h.ny,B=inkMask(nx,ny,1.5/(AW/nh)),N=nx*ny,Lb=new Int32Array(N),st=new Int32Array(N),out=[],cnt=0,i,k,x,y,
-big=Math.max(10*g.cw,9)/h.cw,small=2,MK=new Uint8Array(g.nx*g.ny),NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1];
+big=Math.max(10*g.cw,12)/h.cw,small=2,MK=new Uint8Array(g.nx*g.ny),NB=[-nx-1,-nx,-nx+1,-1,1,nx-1,nx,nx+1];
 // lines that run into text (dimension lines) would join it into one big blob: erase the long straight
 // stretches of the coarse trace from the fine image first, as wide as the ink there really is
 var ER=LC?new Uint8Array(N):null,SG=[];if(LC)LC.forEach(function(pl){var s2=dpSimp(pl,.25);for(var q=1;q<s2.length;q++){var a=s2[q-1],b=s2[q],ax=a[0]/h.cw,ay=a[1]/h.ch,bx=b[0]/h.cw,by=b[1]/h.ch,sl=Math.hypot(bx-ax,by-ay);

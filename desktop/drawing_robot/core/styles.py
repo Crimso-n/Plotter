@@ -3,7 +3,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import masks
+from . import ink, masks
+from .ink import rounded
 from .lines import EMPTY, Lines, edge_smooth, join, order, pixel_lines
 from .pens import ANGLE, OFFSET, brightness
 
@@ -40,11 +41,6 @@ class Style:
         return "lines" if self.mode == "contour" and not self.colour else self.mode
 
 
-def rounded(x):
-    """Round halves up, as the web page does."""
-    return np.floor(np.asarray(x) + .5)
-
-
 def grid(sheet, n):
     """Cells across, cells down, and the size of one cell in mm."""
     cw = sheet.w / n
@@ -52,9 +48,20 @@ def grid(sheet, n):
     return n, ny, cw, sheet.h / ny
 
 
-def trace(sample, sheet, rack, style, check=go_on):
-    """Lines for each of the four pens, in mm on the upright sheet. sample(nx, ny) gives the picture as (ny, nx, 3) colours."""
+def trace(sample, sheet, rack, style, check=go_on, picture=None):
+    """Lines for each of the four pens, in mm on the upright sheet. sample(nx, ny) gives the picture as (ny, nx, 3) colours.
+
+    Line art and Notes also need the picture itself (its size, and any part of it).
+    """
     jobs = [EMPTY] * 4
+    if style.mode in ("line", "notes"):
+        if style.mode == "line":
+            lines = ink.line_art(sample, sheet, style.detail, picture.image.width, check)
+        else:
+            from .notes import notes
+            lines = notes(picture.part, picture.image.size, sheet, style.detail, style.contrast, check)
+        jobs[rack.one(style.pen)] = order(lines, check=check)
+        return jobs
     if style.mode == "contour" and style.colour:
         return colour_contour(sample, sheet, rack, style, check)
     if style.mode == "contour":

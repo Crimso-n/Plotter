@@ -76,6 +76,29 @@ def same_set(got, want, tol=0.02):
         free[j] = False
 
 
+def away(p, line):
+    """How far each point of p is from a line, at its nearest place."""
+    a, d = line[:-1], np.diff(line, axis=0)
+    v = p[:, None] - a
+    t = np.clip((v * d).sum(axis=2) / np.maximum((d * d).sum(axis=1), 1e-12), 0, 1)
+    return np.hypot(*np.moveaxis(v - t[..., None] * d, 2, 0)).min(axis=1)
+
+
+def same_drawing(got, want, exact=.9, worst=1.0):
+    """Nearly all lines equal. Where two points are equally good to the last digit the page may have kept the other one, so a few
+    lines may run up to `worst` mm beside theirs."""
+    got, want = [np.asarray(l) for l in got], [np.asarray(l) for l in want]
+    assert len(got) == len(want), f"{len(got)} lines, expected {len(want)}"
+    box = np.array([[*l.min(axis=0), *l.max(axis=0)] for l in want])
+    off = []
+    for l in got:
+        near = np.flatnonzero(np.abs(box - [*l.min(axis=0), *l.max(axis=0)]).max(axis=1) <= worst)
+        off.append(min([max(away(l, want[j]).max(), away(want[j], l).max()) for j in near], default=np.inf))
+    off = np.array(off)
+    assert off.max() <= worst, f"line {off.argmax()} is {off.max():.2f} mm off"
+    assert (off < .002).mean() >= exact, f"only {(off < .002).sum()} of {len(off)} lines are equal"
+
+
 @pytest.fixture
 def fx():
     return fixture

@@ -293,14 +293,14 @@ def join(a, b):
 
 
 def walk(px, nx):
-    """Follow one pixel wide lines. px: rising pixel numbers (row * nx + column), none on the border of the grid.
+    """Follow one pixel wide lines. px: pixel numbers (row * nx + column), none on the border of the grid.
 
     Goes as straight as it can through crossings. Returns lists of positions in px, those of closed lines ending where they began.
     """
     m = len(px)
     if not m:
         return []
-    where = np.full(int(px[-1]) + nx + 2, -1, np.int32)
+    where = np.full(int(px.max()) + nx + 2, -1, np.int32)
     where[px] = np.arange(m)
     nb = where[px[:, None] + np.array([-nx - 1, -nx, -nx + 1, -1, 1, nx - 1, nx, nx + 1])]
     has = nb >= 0
