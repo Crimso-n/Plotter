@@ -49,6 +49,51 @@ const BASELINE = 2114612; // bytes, Marlin export of the default "Sunset" pixel 
   const pk = sw.slice(sw.findIndex(l => /^; pick/.test(l))), ys0 = [];
   { let cy = null, cx = null; for (const l of pk) { if (/^; (park|pick)/.test(l) && ys0.length) break; const a = /X(-?[\d.]+)/.exec(l), b = /Y(-?[\d.]+)/.exec(l); if (a) cx = +a[1]; if (b) cy = +b[1]; if (/^G1 /.test(l) && cx === -23) ys0.push(cy); } }
   check('exportSwap: pick ends the slide in front of the slot (lower Y)', ys0.length >= 2 && ys0[ys0.length - 1] < ys0[0], ys0.join(','));
+  // Which way round. The picture has Y 0 at its top edge, the machine at the front, where its Y switch is.
+  // walk(): the moves as the machine makes them, from home (X-29 Y-6), with the pen's state
+  const walk = lines => { let x = -29, y = -6, down = false; const r = []; lines.forEach((l, i) => {
+    const p = /^M280 P0 S(\d+)/.exec(l); if (p) down = +p[1] === DN; if (!/^G[01] /.test(l)) return;
+    const a = /X(-?[\d.]+)/.exec(l), b = /Y(-?[\d.]+)/.exec(l), m = { i, l, down, x0: x, y0: y, x: a ? +a[1] : x, y: b ? +b[1] : y }; x = m.x; y = m.y; r.push(m) }); return r };
+  const run = J => page.evaluate(J => { __t.program(J); return __t.marlin(__t.G()) }, J);
+  const mark = walk(await page.evaluate(() => { // a black bar 10..110 mm from the left and 5..25 mm below the top edge
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 840; c.height = 594; g.fillStyle = '#fff'; g.fillRect(0, 0, 840, 594); g.fillStyle = '#000'; g.fillRect(20, 10, 200, 40);
+    __t.setPic(c); __t.setStyle('pixel', 1); __t.program(__t.gen()); return __t.marlin(__t.G()) })).filter(m => m.down);
+  const mr = f => Math.round(Math.min(...mark.map(m => m[f]))) + '..' + Math.round(Math.max(...mark.map(m => m[f])));
+  check('exportFlip: a mark near the top left of the picture comes out near Y 297, still on the left', mark.length > 5 && mark.every(m => m.y >= 265 && m.y <= 297 && m.x <= 120), 'X ' + mr('x') + ', Y ' + mr('y'));
+  // the rack is in machine coordinates already: slot 1 (Y 81) nearest the front, each slide 15 mm to the front and back
+  const line = [[[60, 100], [90, 100]]], four = await run([line, line, line, line]), fw = walk(four), rk = {};
+  four.forEach((l, i) => { const m = /^; (pick|park) T(\d)/.exec(l); if (!m) return; const before = fw.filter(w => w.i < i).pop();
+    rk[m[1] + m[2]] = [before.x + ',' + before.y].concat(fw.filter(w => w.i > i).slice(0, 5).filter(w => w.x === -23).map(w => w.y)).join(' ') });
+  const want = { pick1: '8,81 81 66', pick2: '8,126 126 111', pick3: '8,171 171 156', pick4: '8,216 216 201', park1: '8,66 66 81', park2: '8,111 111 126', park3: '8,156 156 171', park4: '8,201 201 216' };
+  check('exportFlip: picks and parks keep Y 81, 126, 171 and 216, and the lane leads straight to them', Object.keys(want).every(k => rk[k] === want[k]), JSON.stringify(rk));
+  // the pick ends 15 mm nearer the front than it began, so a line that starts beside slot 1 needs its own move there
+  const beside = walk(await run([[[[8, 216], [60, 216]]], [], [], []])).find(m => m.down);
+  check('exportFlip: a line that starts beside the slot starts there, not where the pen came out', beside.x0 === 8 && beside.y0 === 81, beside.x0 + ',' + beside.y0);
+  // homing ends at X -29 Y -6, left of the rack, so the first move must pass in front of it (its block spans Y 41..256)
+  const first = four.findIndex(l => /^; pick/.test(l)), hits = fw.filter(m => m.i < first).filter(m => { for (let t = 0; t <= 1; t += .02) { const x = m.x0 + (m.x - m.x0) * t, y = m.y0 + (m.y - m.y0) * t; if (x < 0 && y > 41 && y < 256) return true } return false }), end = fw[fw.length - 1];
+  check('exportFlip: from home to the first pen nothing sweeps across the rack', hits.length === 0, hits.map(m => m.l + ' from ' + m.x0 + ',' + m.y0).join(' / '));
+  check('exportFlip: the job ends at the front left corner', end.x === 0 && end.y === 0, end.x + ',' + end.y);
+  // paper: every size lies in the front left corner. Top edge and left edge of the picture, each from its top left corner
+  const papers = [
+    ['A3', [], 420, 297, '0,297 > 420,297', '0,297 > 0,0'],
+    ['A4', ['A4'], 297, 210, '0,210 > 297,210', '0,210 > 0,0'],
+    ['A5', ['A5'], 210, 148, '0,148 > 210,148', '0,148 > 0,0'],
+    ['A6', ['A6'], 148, 105, '0,105 > 148,105', '0,105 > 0,0'],
+    ['A4 portrait, turned clockwise (top edge to the right)', ['A4', 'Portrait', 'Turn clockwise'], 210, 297, '297,210 > 297,0', '297,210 > 0,210'],
+    ['A4 portrait, turned counter-clockwise (top edge to the left)', ['A4', 'Portrait', 'Turn counter-clockwise'], 210, 297, '0,0 > 0,210', '0,0 > 297,0']];
+  await page.evaluate(() => __t.go('image')); await page.waitForTimeout(200);
+  for (const [name, taps, w, h, top, left] of papers) {
+    for (const t of taps) { await page.click('#paperBox button:text-is("' + t + '")'); await page.waitForTimeout(80) }
+    const e = walk(await run([[[[0, 0], [w, 0]], [[0, 0], [0, h]]], [], [], []])).filter(m => m.down).map(m => m.x0 + ',' + m.y0 + ' > ' + m.x + ',' + m.y);
+    check('exportPaper: ' + name + ' lies in the front left corner, not mirrored', e[0] === top && e[1] === left, 'top edge ' + e[0] + ', left edge ' + e[1]);
+  }
+  // everything the app shows or saves counts Y the machine's way: a line along the picture's top edge is at Y 297, slot 1 at Y 81
+  await page.click('#paperBox button:text-is("Landscape")'); await page.click('#paperBox button:text-is("A3")');
+  const raw = await page.evaluate(() => { __t.program([[[[0, 0], [420, 0]]], [], [], []]); __t.MK.out = 0; const r = __t.outG(); __t.MK.out = 1; return r });
+  check('exportPlain: the plain G-code (Export for Marlin off) is not mirrored either', raw.includes('G1 X420.0 Y297.0') && raw[raw.indexOf(raw.find(l => /^M6 T1/.test(l))) - 1] === 'G0 X8.0 Y81.0', raw.join(' | '));
+  await page.evaluate(() => { __t.pause(); __t.go('preview') }); await page.waitForTimeout(500);
+  const panel = await page.$$eval('#gcode .gl', rs => rs.filter(r => r.style.display !== 'none').map(r => r.querySelector('span').textContent));
+  check('exportPanel: the G-code panel shows the same numbers', JSON.stringify(panel) === JSON.stringify(raw), panel.join(' | '));
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close(); finish();
 })();

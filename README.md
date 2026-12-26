@@ -8,23 +8,39 @@
 
 ## Machine layout the firmware expects
 
+Seen from above, with the front of the plotter (where you stand) at the bottom:
+
 ```
-   X endstop at X = -29          paper: X 0..420, Y 0..297 (A3 landscape)
-   |                             origin = top-left paper corner, Y grows "down"
-   v   rack           Y endstop at Y = -6 (top edge)
-  [=]  T1  Y  81 ─┐   +-------------------------------------------+
-  [=]  T2  Y 126  │   | X0,Y0                                     |
-  [=]  T3  Y 171  │   |                                           |
-  [=]  T4  Y 216 ─┘   |                         A3                |
-   slots at X -23,    |                                           |
-   clamp parks X -12  +-------------------------------------------+ X420,Y297
+                        back: motors and electronics
+
+     rack               X0 Y297                                  X420 Y297
+                           +-----------------------------------------+
+   +-------+               |                                         |
+   | T4    |  Y 216        |                   A3                    |
+   |  └──> |               +- - - - - - - - - - - - - - -+           |
+   | T3    |  Y 171        |                             |           |
+   |  └──> |               |                             |           |
+   | T2    |  Y 126        |             A4              |           |
+   |  └──> |               |    (A5 and A6 lie in the    |           |
+   | T1    |  Y 81         |        same corner)         |           |
+   |  └──> |               |                             |           |
+   +-------+               |                             |           |
+   slots at X -23          +-----------------------------------------+
+                        X0 Y0                                    X420 Y0
+
+   X switch at X -29,                    Y switch at Y -6,
+   on the front left rod support         on the beam's front corner block
+
+                        front: you stand here
 ```
 
-- **X (long, ≥ 460 mm travel)** runs on the Tuli 30×30 extrusion with the POM wheels. The wheels ride on the
-  8 mm slot edges: fine for pen loads, but set the eccentric nuts snug. You need roughly a 600 mm extrusion.
-- **Y (305 mm travel)** runs on the 500 mm 12 mm rods.
+- **X (456 mm of travel)** runs on the two 500 mm, 12 mm rods along the long edges. X grows to the right, away from the rack.
+- **Y (309 mm of travel)** runs on the Tuli 30×30 beam (382 mm) with the POM wheels. Y grows to the back, away from you.
+  The wheels ride on the 8 mm slot edges: fine for pen loads, but set the eccentric nuts snug.
+- **Paper** of every size goes in the front left corner, long side toward you. The top of a picture is at the back, so it reads normally from the front.
+- **Rack:** T1 is the slot nearest the front. From each slot the L runs 15 mm toward the front, then right, out to the paper.
+  The positions come from the app (Settings → Pen rack). Slot Y = 148.5 + (n − 2.5) × spacing.
 - The third NEMA 17 and the second MG90S are spares.
-- Rack positions come from the app (Settings → Paper → Tool rack). Slot Y = 148.5 + (n − 2.5) × spacing.
 
 ## Wiring (SKR Mini E3 V3.0)
 
@@ -53,24 +69,26 @@ Wi-Fi under Settings. Set the serial baud to 115200 if it asks. The plotter can 
 ## First power-on checks (send over USB with Pronterface, or the ESP3D terminal)
 
 1. `M119`: both endstops `open`. Press each switch by hand and they should read `TRIGGERED`.
-2. `G91` then `G1 X10 F600` and `G1 Y10 F600`: X should move **away from the rack**, Y **away from the Y endstop**.
+2. `G91` then `G1 X10 F600` and `G1 Y10 F600`: X should move **right, away from the rack**, Y **to the back, away from the Y switch**.
    If one goes the wrong way, flip `INVERT_X_DIR`/`INVERT_Y_DIR` in `make_config.py` and rebuild, or turn the motor plug around. Finish with `G90`.
-3. `G28 Y`, then `G28 X`: homes. Always Y first: homing X level with the rack would hit the pens in it. Then `M114` should report X-29 Y-6.
+3. `G28 Y`, then `G28 X`: homes to the front left. Always Y first: homing X level with the rack would hit the pens in it. Then `M114` should report X-29 Y-6.
 4. Pen angles: try `M280 P0 S90`, `M280 P0 S30` and so on. Note the angle where the pen just clears the paper (up) and where it
    presses lightly (down). Put both into the app: ⚙ Settings → Pen lift.
 5. Plot `test/calibrate.gcode` with a pen held in the clamp. Measure the square. Side ≠ 100 mm → new steps/mm =
    80 × 100 / measured, then `M92 X.. Y..` and `M500`.
-6. Paper offset: if the square isn't 50 mm from the paper corner, the endstop positions differ from the
+6. Paper offset: if the square isn't 50 mm from the paper's front left corner, the endstop positions differ from the
    rack sketch. Change `X_MIN_POS`/`Y_MIN_POS` in `make_config.py` and rebuild, or use `M206 X.. Y..` + `M500`.
 7. Tool rack, **with no pens in it**: for each slot send `G0 X8`, then `G0 Y81` (126, 171, 216), then `G0 X-23`, and check that the clamp
-   lines up before letting a job do pen swaps. Always go back to X 8 before changing Y.
+   lines up before letting a job do pen swaps. Y 81 must be the slot nearest the front. Always go back to X 8 before changing Y.
+8. First drawing: write a word with **Text**. Standing at the front, you must be able to read it normally. If it's mirrored, Y 0 is at
+   the back: the Y switch must sit at the front, as in the sketch above.
 
 ## Drawing workflow
 
 Open `app/Drawing-Robot.html` in a browser on your PC or phone. It works offline; with internet it also loads
 its typeface. Four steps run along the top:
 
-1. **Image**: choose a picture, draw shapes, or load a 3D model or a route, then pick the paper size and orientation.
+1. **Image**: choose a picture, draw shapes, or load a 3D model or a route, then pick the paper size and orientation. The app reminds you where to lay the paper: front left corner, long side toward you.
    - **Text**: open a Word (.docx) or .txt file, or type or paste text. Lines starting with `#` become headings, and `1.` or `-` start lists. It's written in a single-stroke handwriting font (Print or Cursive) where every letter comes out a little different (**Messiness**). **New handwriting** reshuffles it, and long text flows onto several pages (pick the page on the Style step). Fonts: SIL Open Font License, see `docs/fonts-OFL.txt`.
 2. **Style**: choose a style, set contrast/ink/detail, pick which pen sits in each rack slot (T1–T4) and switch slots on or off, then **Slice**.
    - **Contour**: colour areas with smooth outlines. *Edge lines* (on by default) also draws faint edges, such as metal shafts, as single clean lines.
@@ -79,7 +97,7 @@ its typeface. Four steps run along the top:
    - **Pixel** and **Circles**: hatched cells and spirals.
    Colours are mixed from the pens actually loaded, so dark areas use your darkest pen and a red or brown pen mixes correctly.
    Hatch spacing follows each pen's width.
-3. **Preview**: watch the exact pen path on the sheet. The mm rulers and the rack are drawn to scale. Zoom with the + / − buttons, the mouse wheel, a pinch or a double-click; drag to move around. **Fit** shows the whole sheet.
+3. **Preview**: watch the exact pen path on the sheet, seen from above with the front at the bottom. The mm rulers count from the front left corner, like the machine, and the rack is drawn to scale. Zoom with the + / − buttons, the mouse wheel, a pinch or a double-click; drag to move around. **Fit** shows the whole sheet.
 4. **Plot**: **Send to plotter** uploads the job to the ESP3D (up to 3.5 MB) and starts it. Status messages say
    what's happening: uploading %, started, or what went wrong. **Save .gcode** and **Copy G-code** are there too.
 
@@ -95,6 +113,7 @@ Everything else lives under ⚙ Settings:
 
 What the Marlin G-code contains (always used by *Send to plotter*, and by Save/Copy while *Export for Marlin* is on):
 - `M280 P0 S<up/down>` + `G4` wait, only when the pen state changes (the app's `G0` = up, `G1` = down)
+- Y counted from the front, so the top of the picture is at the back (Y 297 on A3)
 - feedrates, written only when they change
 - `G28 Y`, then `G28 X` at the start, `M84` at the end
 - every `M6 Tn` expanded into L-slot moves:

@@ -4,12 +4,12 @@ Read this first. It replaces rereading old chats. README.md has wiring, flashing
 
 ## What this is
 A home-built A3 (420×297) pen plotter, plus the app that drives it.
-- **Mechanics** (printed by the owner):
-  - X on a Tuli 30×30 U8 extrusion (8 mm flat-lip slot) with POM wheels.
-  - Y on 500 mm, 12 mm rods.
+- **Mechanics** (printed by the owner, as in the 3D build guide):
+  - X on two 500 mm, 12 mm rods along the long edges.
+  - Y on a 382 mm Tuli 30×30 U8 beam (8 mm flat-lip slot) with POM wheels; the rods carry the beam.
   - GT2 belts with 20T pulleys.
   - MG90S servo for pen lift.
-  - NC microswitch endstops.
+  - NC microswitch endstops: X on the front left rod support, Y on the beam's front corner block.
   - The third NEMA17 and the second servo are spares. The LED strips are not part of the robot.
 - **Pen rack, L-slot type:**
   - Pick: the clamp jams onto a pen sleeve, slides along the L, then pulls out.
@@ -40,7 +40,15 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 - AP `ESP3D` / `12345678` at 192.168.0.1.
 - UART on GPIO43 (D6, TX) and GPIO44 (D7, RX).
 
-**Rack geometry:** slots at X −23, clamp parks at X −12, slot Y = 148.5 + (n − 2.5) × spacing, spacing 45 mm (Y 81, 126, 171, 216). Near the rack the pen lift hits the standing pens, so swaps change Y only at the lane X 8 (`laneX()`) or along a slot's L, which runs 15 mm toward the front (`MK.side` −15; an old saved +15 is turned into −15); `program()` routes pick/park/end through `lane()`.
+**Which way round** (seen from above, front at the bottom; sketch in the README):
+- Machine: X0 Y0 is the paper's front left corner. X grows to the right, Y to the back. The switches are at the low ends, so the Y switch must sit at the front: with it at the back, every drawing comes out mirrored.
+- App: pictures, `G`, `M` and the preview count Y down from the top of the picture, which is the back of the bed. `flipY()` turns one into the other.
+- `G` stays in picture Y. `outL()` gives a line the machine's Y as it leaves the app: in `marlin()`, in `outG()` and in the G-code panel. Don't flip it anywhere else.
+- `slotY()`, `laneX()`, `MK.side` and what `lane()` is given are machine coordinates. The preview draws the rack through `flipY()`: T1 at the bottom, each L down, then right.
+- Every paper size lies in the front left corner, long side toward the front (`lay()` in `program()`). The Image and Plot steps say so.
+- The Windows program's *Front* makes the same moves as the page. `desktop/tests/test_program.py` compares the two, so record the page again after a change to its G-code: `node desktop/tests/record.js gcode`.
+
+**Rack geometry:** slots at X −23, slot Y = 148.5 + (n − 2.5) × spacing, spacing 45 mm (Y 81, 126, 171, 216), T1 nearest the front. From its slot each L runs 15 mm toward the front (`MK.side` −15; an old saved +15 is turned into −15), then right, out to the paper. Near the rack the pen lift hits the standing pens, so swaps change Y only at the lane X 8 (`laneX()`) or along a slot's L; `program()` routes pick/park/end through `lane()`. Homing is `G28 Y`, then `G28 X`: X first could run through the pens. It ends at X −29 Y −6, left of the rack, so a job starts (and ends) at X0 Y0 and reaches the lane in front of the rack, not across it.
 
 ## App internals worth knowing
 **Steps and navigation:**
@@ -74,7 +82,7 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 
 **G-code output:**
 - `marlin(G)` turns the app's `G0` (pen up) / `G1` (pen down) plus `M6 Tn` into Marlin code. It does modal feedrates, emits `M280` only when the pen state changes, and expands every pen swap into L-slot moves. Each pen move is `M400`, `M280 P0 S<angle>`, `G4 P<wait>`, `M280 P0 S-1`: Marlin runs M280 as soon as it reads it (no planner sync), so M400 makes the queued moves finish first, and S-1 switches the servo off afterwards so it doesn't jitter while the steppers run (the gears hold the pen). `DEACTIVATE_SERVOS_AFTER_MOVE` can't be used: Marlin only allows it with a probe or tool changer.
-- `outG()` picks Marlin output when *Export for Marlin* is on.
+- `outG()` picks Marlin output when *Export for Marlin* is on, else the plain `G` lines (with the machine's Y).
 
 **Sending:** `sendToPlotter(host, name, text, onState)` runs these checks in order:
 1. Size ≤ 3.5 MB.
@@ -92,7 +100,7 @@ Every failure has its own user-facing message, and the tests assert those messag
 **Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 172: export 11, shell 27, settings 9, send 21, pens 30, trace 22, text 12, live 21, usb 19.
+- Run the tests after any app change. All must pass. Current total is 197: export 25, shell 38, settings 9, send 21, pens 30, trace 22, text 12, live 21, usb 19.
   ```bash
   node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js && node tests/test-text.js && node tests/test-live.js && node tests/test-usb.js
   ```
@@ -111,5 +119,7 @@ Every failure has its own user-facing message, and the tests assert those messag
 - The 860 px tap-to-close breakpoint.
 - The aria-pressed MutationObserver wakes every frame.
 - theme-color, manifest and favicon are missing.
+- On a phone the preview's ruler numbers are cut off at the left and top edge.
 
 **Hardware:** nothing tested on the real machine yet. Pen angles, steps/mm, motor directions and rack alignment all still need checking; follow README "First power-on checks".
+- The Y switch isn't fitted yet (December 2026). It goes at the front, as in the 3D build guide.

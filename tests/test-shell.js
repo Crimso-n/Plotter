@@ -98,7 +98,52 @@ function ratio(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min
   check('rulers: ticks above the sheet (dark)', dk.ticks >= 10, dk.ticks + ' tick pixels');
   check('mat: painted in --bg (light #F1F2EE)', lt.mat.join() === '241,242,238,255', lt.mat.join());
   check('mat: follows theme switch (dark #121314)', dk.mat.join() === '18,19,20,255', dk.mat.join());
-  await page.evaluate(() => __t.setTheme('light'));
+  await page.evaluate(() => __t.setTheme('light')); await page.waitForTimeout(400);
+  // the preview is the machine seen from above with the front at the bottom. Positions below are mm from the bed's back left corner,
+  // so slot 1 (machine Y 81) is 297 - 81 = 216 mm down, slot 4 (Y 216) 81 mm down
+  const hx = c => { const h = c.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)).join() };
+  const look = pts => page.evaluate(async pts => { await new Promise(r => setTimeout(r, 250)); const b = __t.board(), g = document.getElementById('cv').getContext('2d');
+    return pts.map(p => { const d = g.getImageData(Math.round((p[0] - b.VX) * b.sc * b.dpr), Math.round((p[1] - b.VY) * b.sc * b.dpr), 1, 1).data; return [d[0], d[1], d[2]].join() }) }, pts);
+  const scrub = mm => page.evaluate(mm => { const r = document.getElementById('scrub'); r.value = Math.round(mm / __t.tot() * 1000); r.dispatchEvent(new Event('input', { bubbles: true })) }, mm);
+  await page.evaluate(() => { __t.program([[[[60, 100], [90, 100]]], [], [], []]); __t.go('preview') }); await page.waitForTimeout(300); await scrub(0);
+  const pens = (await page.evaluate(() => __t.PENS().map(p => p.c))).map(hx), rackPens = await look([[-23, 212], [-23, 167], [-23, 122], [-23, 77]]);
+  check('previewRack: slot 1 at the bottom (front), slot 4 at the top', rackPens.join(' ') === pens.join(' '), rackPens.join(' ') + ' for pens ' + pens.join(' '));
+  const slotCol = hx('#C9CCC5'), wall = hx('#FBFBF8'), lz = [];
+  for (const y of [216, 171, 126, 81]) lz.push((await look([[-23, y + 15], [-13, y + 15], [-13, y], [-13, y - 15]])).map(c => c === slotCol ? 'open' : c === wall ? 'wall' : c).join(' '));
+  check('previewRack: every L runs 15 mm down, then right to the paper', lz.every(z => z === 'open open wall wall'), lz.join(' / '));
+  // picking pen 1: 8 mm to the lane, 81 mm along it, then 12 mm of picture time for the swap itself
+  await scrub(89 + 12 * .25); const p1 = await look([[-23, 224], [-23, 208]]); await scrub(89 + 12 * .7); const p2 = await look([[-6, 227], [-23, 212]]); await scrub(101.5); const p3 = await look([[8, 231]]);
+  check('previewSwap: the pen leaves its slot down the L, then right to the holder', p1[0] === pens[0] && p1[1] !== pens[0] && p2[0] === pens[0] && p2[1] !== pens[0] && p3[0] === pens[0], [p1, p2, p3].join(' / ') + ' for pen ' + pens[0]);
+  // the job ends with the park, 81 mm along the lane, 8 mm to the corner and 2 mm of picture time: 92 mm before the end the pen is nearly parked
+  await page.evaluate(() => { const r = document.getElementById('scrub'); r.value = Math.round((__t.tot() - 92) / __t.tot() * 1000); r.dispatchEvent(new Event('input', { bubbles: true })) });
+  const back = await look([[8, 206], [-23, 210]]);
+  check('previewSwap: after parking the holder stands beside the slot again', back[0] !== '255,255,255' && back[1] === pens[0], back.join(' / '));
+  await scrub(0);
+  // the longest slide, 30 mm: the way out moves down with it, and the next slot's L must not cover the slot numbers
+  await page.click('#gear'); await page.waitForTimeout(300);
+  const slide = async (dir, n) => { for (let i = 0; i < n; i++) await page.$$eval('#setl .srow', (rs, dir) => rs.find(r => r.querySelector('.sl').textContent === 'Slide along L').querySelector('button[aria-label="' + dir + '"]').click(), dir);
+    await page.evaluate(() => __t.program([[[[60, 100], [90, 100]]], [], [], []])); await scrub(0) };
+  await slide('Decrease', 15);
+  const sl = await look([[-13, 246], [-13, 231]]), nums = [];
+  check('previewRack: changing Slide along L redraws the L', sl[0] === slotCol && sl[1] === wall, sl.join(' '));
+  for (const y of [216, 171, 126, 81]) { const g = []; for (let dx = -3; dx <= 3; dx += .5) for (let dy = -18.5; dy <= -16; dy += .5) g.push([-23 + dx, y + dy]); nums.push((await look(g)).some(c => c.split(',').every(v => v < 150))) } // the slot's own grey is about 200
+  check('previewRack: the slot numbers stay readable with a long slide', nums.every(Boolean), nums.join(' '));
+  await slide('Increase', 15); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // rulers count from the front left corner: the long 50 mm tick is 50 mm above the front edge
+  const inked = cs => cs.some(c => c.split(',').every(v => v < 120)), dark = async (x, y) => inked(await look([-1, 0, 1].map(k => [x, y + k * .4])));
+  check('rulers: Y counts up from the front', await dark(-52, 247) && !(await dark(-52, 250)), '');
+  // small paper lies in the front left corner, rulers along it
+  await page.evaluate(() => __t.go('image')); await page.waitForTimeout(200); await page.click('#paperBox button:text-is("A4")'); await page.waitForTimeout(200);
+  const note = await page.$eval('#paperBox .note', e => e.textContent);
+  check('paperSpot: the Image step says where the paper goes', /front left corner/.test(note), note);
+  await page.evaluate(() => { __t.program([[[[60, 100], [90, 100]]], [], [], []]); __t.go('preview') }); await page.waitForTimeout(400);
+  const pap = hx(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--paper').trim())), a4 = (await look([[150, 290], [150, 95], [150, 60], [330, 290]])).map(c => c === pap ? 'paper' : 'bed');
+  check('previewPaper: A4 lies in the front left corner of the bed', a4.join(' ') === 'paper paper bed bed', a4.join(' '));
+  check('rulers: along the A4 sheet, not the empty bed', await dark(-52, 97) && !(await dark(-52, 47)) && inked(await look([[49.6, 80], [50, 80], [50.4, 80]])) && !inked(await look([[49.6, -7], [50, -7], [50.4, -7]])), '');
+  await page.evaluate(() => __t.go('plot')); await page.waitForTimeout(200);
+  const ph = await page.$eval('.pane[data-p=plot] .help', e => e.textContent);
+  check('paperSpot: the Plot step says it again before sending', /A4/.test(ph) && /front left corner/.test(ph), ph);
+  await page.evaluate(() => __t.go('image')); await page.click('#paperBox button:text-is("A3")');
   check('no page errors', errors.length === 0, errors.join('; '));
   await browser.close();
   const rm = await openApp({ width: 390, height: 844 }, { reducedMotion: 'reduce' });

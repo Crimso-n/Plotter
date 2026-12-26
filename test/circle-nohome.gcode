@@ -1,12 +1,12 @@
 ; Circle test WITHOUT endstops or tool rack
-; Before starting: motors off (M84), push the pen holder by hand to the paper's top-left corner.
+; Before starting: motors off (M84), push the pen holder by hand to the paper's front left corner.
 G21 ; mm
 G90 ; absolute
 M400
 M280 P0 S90 ; pen up
 G4 P300
 M280 P0 S-1 ; servo off
-G92 X0 Y0 ; this spot = paper top-left corner
+G92 X0 Y0 ; this spot = paper front left corner
 G0 X100.0 Y60.0 F3000
 M400
 M280 P0 S30 ; pen down

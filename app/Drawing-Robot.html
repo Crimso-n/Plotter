@@ -428,7 +428,7 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
 </section>
 <section class="pane" data-p="plot" aria-labelledby="h-plot">
 <div class="pbody">
-<div><h2 id="h-plot">Send it to the plotter</h2><p class="help">Load paper and pens, then start the job</p></div>
+<div><h2 id="h-plot">Send it to the plotter</h2><p class="help" id="loadTip"></p></div>
 <div class="xgrid" id="xgrid"></div>
 <p class="state" id="sendState" role="status" aria-live="polite"></p>
 <div class="live" id="live" hidden><div class="lvbar"><i id="lvFill"></i></div><div class="lvrow"><b id="lvPct">0%</b><span id="lvTime"></span></div><p class="state" id="lvState" role="status" aria-live="polite"></p><div class="xb" id="lvBtns"><button class="secondary" id="lvPause"><span>Pause</span></button><button class="secondary" id="lvStop"><span>Stop</span></button></div></div>
@@ -485,14 +485,18 @@ var RATE={draw:24,travel:80,park:17,pick:17,end:17};
 var BW=420,BH=297,VX=-74,VY=-18,VW=BW+86,VH=BH+30,PW=.45,LH=21,RK={dock:12,pitch:45},GN=120;
 var PAPERS={A3:[420,297],A4:[297,210],A5:[210,148],A6:[148,105]},PAP={sz:"A3",port:false,turn:"cw"},AW=420,AH=297,SHW=420,SHH=297,GL=420,OX=0,OY=61.5,FIT=false;
 function setSheet(){var d=PAPERS[PAP.sz]||PAPERS.A3;SHW=d[0];SHH=d[1];AW=PAP.port?SHH:SHW;AH=PAP.port?SHW:SHH;GL=Math.max(AW,AH);OX=(GL-AW)/2;OY=(GL-AH)/2;GN=Math.max(120,Math.min(300,Math.round(GL/1.4)));PS=mkPS()}
-function dockX(){return -RK.dock}function laneX(){return 20-RK.dock}function slotX(){return -(RK.dock+11)}function slotY(i){return BH/2+(i-1.5)*RK.pitch}
+function laneX(){return 20-RK.dock}function slotX(){return -(RK.dock+11)}function slotY(i){return BH/2+(i-1.5)*RK.pitch}
+// The app draws with Y 0 at the top of the picture; the machine's Y 0 is at the front, by its Y switch. flipY turns one into the other.
+function flipY(y){return BH-y}
+// G keeps the picture's Y. A line gets the machine's Y when it leaves the app: Marlin, plain export and the G-code panel.
+function outL(l){return l.replace(/^(G[01] X\S+ Y)(\S+)/,function(a,b,y){return b+f(flipY(+y))})}
 function toM(x,y){if(!PAP.port)return[x,y];return PAP.turn==="cw"?[AH-y,x]:[y,AW-x]}
 // Marlin output (SKR Mini E3 V3). Pen lift = servo 0 (M280). Tool swap = L-slot rack moves.
 // Near the rack the lift hits the standing pens, so Y only changes at laneX() (X 8) or along a slot's L.
 var MK={up:90,dn:30,wait:150,side:-15,swap:15,trav:120,out:1,host:"esp3d.local",link:"wifi"};
 try{var pm0=JSON.parse(localStorage.getItem("pm")||"{}");for(var q in pm0)if(q in MK)MK[q]=pm0[q];if(MK.side===15)MK.side=-15}catch(e){}// the L now runs toward the front (-Y); an old saved +15 is the old default
 function mkSave(){try{localStorage.setItem("pm",JSON.stringify(MK))}catch(e){}}
-function marlin(G,src){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),dx=f(dockX()),lx=f(laneX());
+function marlin(G,src){var o=[],pen=null,tool=-1,q=mach(),F1=Math.round(Math.min(MC.feed,q.vmax)*60),F0=Math.round(Math.min(MK.trav,q.vmax)*60),Fs=Math.round(MK.swap*60),sx=f(slotX()),lx=f(laneX());
 // M400 first: Marlin moves the servo as soon as it reads M280, while queued moves are still running.
 // S-1 after the wait switches the servo off, so it does not jitter while the steppers run; its gears hold the pen.
 function P(d){if(pen===d)return;o.push("M400","M280 P0 S"+(d?MK.dn:MK.up),"G4 P"+MK.wait,"M280 P0 S-1");pen=d}
@@ -501,7 +505,7 @@ var lastF=null;function mv(cmd,F){o.push(cmd+(F!==lastF?" F"+F:""));lastF=F}
 o.push("; Drawing Robot -> Marlin, pen up S"+MK.up+" down S"+MK.dn+", L-slot side "+MK.side+" mm");
 o.push("G21 ; mm","G90 ; absolute");P(false);o.push("G28 Y ; home, Y first: X could run through the pens in the rack","G28 X");lastF=null;
 if(src)while(src.length<o.length)src.push(-1);
-G.forEach(function(l,gi){one(l);if(src)while(src.length<o.length)src.push(gi)});return o;
+G.forEach(function(l,gi){one(outL(l));if(src)while(src.length<o.length)src.push(gi)});return o;
 function one(l){var c=l.split(";")[0].trim(),m;
 if(!c){if(l.charAt(0)===";")o.push(l);return}
 if(/^G21|^G90/.test(c))return;
@@ -513,7 +517,7 @@ else if(tool>=0){var j=tool;o.push("; park T"+(j+1)+": in through the L opening,
 mv("G0 X"+lx,F0);mv("G0 Y"+Y(j,1),F0);mv("G1 X"+sx,Fs);mv("G1 Y"+Y(j),Fs);mv("G1 X"+lx,Fs);tool=-1}return}
 if(/^M30/.test(c)){P(false);o.push("M400","M84 ; motors off","; done");return}
 o.push(l)}}
-function outG(){return MK.out?marlin(G):G}
+function outG(){return MK.out?marlin(G):G.map(outL)}
 function grid(n){var cw=AW/n,ny=Math.max(1,Math.round(AH/cw));return{nx:n,ny:ny,cw:cw,ch:AH/ny}}
 var DET={contour:[48,400],pixel:[14,120],circles:[10,200],cc:[32,320],line:[150,1200],notes:[800,3000]},det={notes:2000,contour:160,pixel:60,circles:80,cc:160,line:700},mode="pixel",img=0,busy=false,cur="preview",INK=1,CON=1,dk=false,cview="in",homes=[],stab="general",col=1,oc=0,EDG=1,sp=3,showTrav=true;
 var MC={teeth:20,pitch:2,spr:200,micro:16,rate:2000,feed:40,acc:800},ST={theme:"light",trav:1,auto:1,spd:1,follow:1};
@@ -856,22 +860,25 @@ v=mixFor(d[o],d[o+1],d[o+2]);
 for(p=0;p<4;p++){if(!PENS[p].on)continue;a=Math.min(1,v[p]*INK);if(a<.05)continue;
 var pl=mode==="pixel"?hatch(cx,cy,cs,PENS[p].a,a,PENS[p].w):spiral(cx+PENS[p].ox*cs,cy+PENS[p].oy*cs,cs,a,PENS[p].w);if(pl.length>1)J[p].push(pl)}}
 return J}
-function program(J){M=[];G=["G21 G90 ; mm, absolute","; G0 pen up, G1 pen down","; sheet "+PAP.sz+" "+(PAP.port?"portrait, turned "+(PAP.turn==="cw"?"clockwise":"counter-clockwise")+" onto the landscape bed":"landscape")+", "+SHW+" x "+SHH+" mm, origin top-left, tool rack on the left"];
-var cx=0,cy=0,acc=0,cd=0,ct=0,tc=0,sk=0,seq=ORDER.filter(function(q){return J[q].length}),head=-1;
+function program(J){M=[];G=["G21 G90 ; mm, absolute","; G0 pen up, G1 pen down","; sheet "+PAP.sz+" "+(PAP.port?"portrait, turned "+(PAP.turn==="cw"?"clockwise":"counter-clockwise")+" onto the landscape bed":"landscape")+", "+SHW+" x "+SHH+" mm, in the front left corner (X0 Y0), tool rack on the left"];
+var cx=0,cy=BH,acc=0,cd=0,ct=0,tc=0,sk=0,seq=ORDER.filter(function(q){return J[q].length}),head=-1;
 function add(x1,y1,k,p,ln,len){var l=len||Math.hypot(x1-cx,y1-cy);M.push({x0:cx,y0:cy,x1:x1,y1:y1,k:k,p:p,line:ln,l:l,tl:head,s:acc,cd:cd,ct:ct});acc+=l;if(k==="draw")cd+=l;else if(k==="travel")ct+=l;cx=x1;cy=y1}
 function go(x,y,k,t){if(Math.hypot(x-cx,y-cy)<.001)return;add(x,y,k,head,G.push(t+" X"+f(x)+" Y"+f(y))-1)}
-function lane(y){go(laneX(),cy,"travel","G0");go(laneX(),y,"travel","G0")}
-function pick(q){lane(slotY(q));add(cx,cy,"pick",q,G.push("M6 T"+(q+1)+" ; pick "+PENS[q].n)-1,12);head=q;tc++}
-function park(){var pq=head;lane(slotY(pq)+MK.side);add(cx,cy,"park",pq,G.push("M6 T0 ; park "+PENS[pq].n+" in slot "+(pq+1))-1,12);head=-1}
-seq.forEach(function(q,si){if(si>0)park();pick(q);J[q].forEach(function(pl){sk++;var a=toM(pl[0][0],pl[0][1]);go(a[0],a[1],"travel","G0");for(var z=1;z<pl.length;z++){a=toM(pl[z][0],pl[z][1]);go(a[0],a[1],"draw","G1")}})});
-if(head>=0)park();if(tc)lane(0);go(0,0,"travel","G0");add(cx,cy,"end",head,G.push("M30 ; done")-1,2);
+// every paper size lies in the front left corner of the bed
+function lay(p){var a=toM(p[0],p[1]);return[a[0],a[1]+(BH-SHH)]}
+// rack moves are given in machine Y. Start and end at the front left corner: homing leaves the pen at X -29 Y -6, so the way to the lane goes in front of the rack, not across it.
+function lane(y){go(laneX(),cy,"travel","G0");go(laneX(),flipY(y),"travel","G0")}
+function pick(q){lane(slotY(q));add(cx,flipY(slotY(q)+MK.side),"pick",q,G.push("M6 T"+(q+1)+" ; pick "+PENS[q].n)-1,12);head=q;tc++}
+function park(){var pq=head;lane(slotY(pq)+MK.side);add(cx,flipY(slotY(pq)),"park",pq,G.push("M6 T0 ; park "+PENS[pq].n+" in slot "+(pq+1))-1,12);head=-1}
+seq.forEach(function(q,si){if(si>0)park();pick(q);J[q].forEach(function(pl){sk++;var a=lay(pl[0]);go(a[0],a[1],"travel","G0");for(var z=1;z<pl.length;z++){a=lay(pl[z]);go(a[0],a[1],"draw","G1")}})});
+if(head>=0)park();if(tc)lane(0);go(0,BH,"travel","G0");add(cx,cy,"end",head,G.push("M30 ; done")-1,2);
 tot=acc;STAT={sk:sk,draw:cd,trav:ct,tc:tc,lines:G.length}}
 // gcode sheet
 var gp=$("#gcode"),spc=document.createElement("div"),rows=[],sheet=$("#sheet"),curLine=-1,follow=true,fb=$("#follow"),ri;
 spc.className="gsp";gp.appendChild(spc);
 for(ri=0;ri<46;ri++){var rw=document.createElement("div");rw.className="gl";rw.innerHTML="<em></em><span></span>";spc.appendChild(rw);rows.push(rw)}
 function paint(){if(!sheet.classList.contains("open"))return;var i0=Math.max(0,Math.floor(gp.scrollTop/LH)-4),r,ix,el;
-for(r=0;r<rows.length;r++){ix=i0+r;el=rows[r];if(ix>=G.length){el.style.display="none";continue}el.style.display="";el.style.transform="translateY("+ix*LH+"px)";el.firstChild.textContent=ix;el.lastChild.textContent=G[ix];el.classList.toggle("on",ix===curLine)}}
+for(r=0;r<rows.length;r++){ix=i0+r;el=rows[r];if(ix>=G.length){el.style.display="none";continue}el.style.display="";el.style.transform="translateY("+ix*LH+"px)";el.firstChild.textContent=ix;el.lastChild.textContent=outL(G[ix]);el.classList.toggle("on",ix===curLine)}}
 function center(){gp.scrollTop=Math.max(0,curLine*LH-gp.clientHeight/2+LH/2);paint()}
 function setFollow(v){follow=v;fb.classList.toggle("on",v);fb.textContent=v?"Following":"Follow";if(v&&curLine>=0)center()}
 function fmtN(n){return Math.round(n).toLocaleString()}
@@ -911,35 +918,37 @@ s.strokeStyle=RU;s.lineWidth=1;s.globalAlpha=.55;s.beginPath();
 for(var gx=Math.ceil(VX/10)*10;gx<=VX+VW;gx+=10){s.moveTo(Math.round(X(gx))+.5,0);s.lineTo(Math.round(X(gx))+.5,H)}
 for(var gy=Math.ceil(VY/10)*10;gy<=VY+VH;gy+=10){s.moveTo(0,Math.round(Y(gy))+.5);s.lineTo(W,Math.round(Y(gy))+.5)}
 s.stroke();s.globalAlpha=1;
-// rulers: top along the sheet, left beyond the rack. 10 mm minor, 50 mm major + label
-s.strokeStyle=PC;s.fillStyle=PC;s.lineWidth=1;s.font="500 "+Math.max(9,3.4*sc)+"px Saira,system-ui,sans-serif";
+// rulers: along the sheet's back edge, and beyond the rack counting up from the front. 10 mm minor, 50 mm major + label
+var st0=BH-SHH;s.strokeStyle=PC;s.fillStyle=PC;s.lineWidth=1;s.font="500 "+Math.max(9,3.4*sc)+"px Saira,system-ui,sans-serif";
 s.beginPath();
-for(var t=0;t<=SHW;t+=10){var L=t%50?3:6,xx=Math.round(X(t))+.5;s.moveTo(xx,Y(-3));s.lineTo(xx,Y(-3-L))}
-s.moveTo(X(0),Math.round(Y(-3))+.5);s.lineTo(X(SHW),Math.round(Y(-3))+.5);
-for(t=0;t<=SHH;t+=10){var L2=t%50?3:6,yy=Math.round(Y(t))+.5;s.moveTo(X(-47),yy);s.lineTo(X(-47-L2),yy)}
-s.moveTo(Math.round(X(-47))+.5,Y(0));s.lineTo(Math.round(X(-47))+.5,Y(SHH));s.stroke();
-s.textAlign="left";s.textBaseline="bottom";for(t=50;t<=SHW;t+=50)s.fillText(t,X(t)+3,Y(-6.5));
-s.textAlign="right";s.textBaseline="middle";for(t=50;t<=SHH;t+=50)s.fillText(t,X(-54.5),Y(t));
+for(var t=0;t<=SHW;t+=10){var L=t%50?3:6,xx=Math.round(X(t))+.5;s.moveTo(xx,Y(st0-3));s.lineTo(xx,Y(st0-3-L))}
+s.moveTo(X(0),Math.round(Y(st0-3))+.5);s.lineTo(X(SHW),Math.round(Y(st0-3))+.5);
+for(t=0;t<=SHH;t+=10){var L2=t%50?3:6,yy=Math.round(Y(flipY(t)))+.5;s.moveTo(X(-47),yy);s.lineTo(X(-47-L2),yy)}
+s.moveTo(Math.round(X(-47))+.5,Y(st0));s.lineTo(Math.round(X(-47))+.5,Y(BH));s.stroke();
+s.textAlign="left";s.textBaseline="bottom";for(t=50;t<=SHW;t+=50)s.fillText(t,X(t)+3,Y(st0-6.5));
+s.textAlign="right";s.textBaseline="middle";for(t=50;t<=SHH;t+=50)s.fillText(t,X(-54.5),Y(flipY(t)));
 // machine bed outline
 s.save();s.strokeStyle=RU;s.lineWidth=1;s.setLineDash([6,5]);rr(s,X(0),Y(0),BW*sc,BH*sc,2);s.stroke();s.restore();
-// pen rack
-var rx=slotX()-17,ry0=slotY(0)-24,rh=3*RK.pitch+48;
+// pen rack, seen from above: T1 at the front, each L runs from its slot along Y (MK.side) and then right, out to the paper
+var rx=slotX()-17,ry0=flipY(slotY(3))-39.5,rh=3*RK.pitch+79,y0,yo,yt;
 s.fillStyle=PN;rr(s,X(rx),Y(ry0),32*sc,rh*sc,3*sc);s.fill();s.strokeStyle=RU;s.lineWidth=1;s.stroke();
-for(i=0;i<4;i++){s.fillStyle=RU;rr(s,X(slotX()-7),Y(slotY(i)-13),14*sc,26*sc,2*sc);s.fill();
-s.fillStyle=PC;s.font="500 "+Math.max(9,4.6*sc)+"px Saira,system-ui,sans-serif";s.textAlign="center";s.textBaseline="alphabetic";s.fillText("T"+(i+1),X(slotX()),Y(slotY(i)-15.5))}
+s.fillStyle=RU;for(i=0;i<4;i++){y0=flipY(slotY(i));yo=y0-MK.side;yt=Math.min(y0-13,yo-5.5);rr(s,X(slotX()-7),Y(yt),14*sc,(Math.max(y0+13,yo+5.5)-yt)*sc,2*sc);s.fill();s.fillRect(X(slotX()),Y(yo-5.5),(rx+32-slotX())*sc,11*sc)}
+s.fillStyle=PC;s.font="500 "+Math.max(9,4.6*sc)+"px Saira,system-ui,sans-serif";s.textAlign="center";s.textBaseline="alphabetic";for(i=0;i<4;i++)s.fillText("T"+(i+1),X(slotX()),Y(flipY(slotY(i))-15.5));
 // the sheet: the only shadow on the page
-s.save();s.shadowColor="rgba(29,33,37,.22)";s.shadowBlur=W*.02;s.shadowOffsetY=W*.004;s.fillStyle=css("--paper");s.fillRect(X(0),Y(0),SHW*sc,SHH*sc);s.restore();
+s.save();s.shadowColor="rgba(29,33,37,.22)";s.shadowBlur=W*.02;s.shadowOffsetY=W*.004;s.fillStyle=css("--paper");s.fillRect(X(0),Y(st0),SHW*sc,SHH*sc);s.restore();
 layers();dirty=true}
 function st(d){var z=idx(d),m=M[z],dn=d>=m.s+m.l,t=dn?1:(d-m.s)/m.l,o={m:m,tool:m.tl,tr:null,down:m.k==="draw"&&!dn,x:m.x0+(m.x1-m.x0)*t,y:m.y0+(m.y1-m.y0)*t};
 if(m.k==="park"){o.tool=-1;if(!dn)o.tr={f:t,p:m.p}}else if(m.k==="pick"){if(dn)o.tool=m.p;else{o.tool=-1;o.tr={f:1-t,p:m.p}}}
 return o}
 function pen(c,x,y,col){c.fillStyle=col;rr(c,X(x-4),Y(y-10),8*sc,20*sc,2*sc);c.fill();c.fillStyle="rgba(29,33,37,.55)";rr(c,X(x-4),Y(y+4),8*sc,6*sc,1.5*sc);c.fill()}
+// where a pen is during a swap: f 1 = in its slot, 0 = at the lane; along the L, then out to the right
+function lpos(p,f){var y=flipY(slotY(p)),n=Math.abs(MK.side),d=(1-f)*(n+laneX()-slotX());return d<n?[slotX(),y-Math.sign(MK.side)*d]:[slotX()+d-n,y-MK.side]}
 var NAMES={draw:"Drawing with ",travel:"Moving, pen up",park:"Putting the tool back",pick:"Picking up a tool",end:"Done"};
 function render(S){
 ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
 ctx.drawImage(stat,0,0);if(showTrav)ctx.drawImage(tt,0,0);ctx.globalCompositeOperation="multiply";ctx.drawImage(trail,0,0);ctx.globalCompositeOperation="source-over";
 ctx.setTransform(dpr,0,0,dpr,0,0);
-PENS.forEach(function(p,i){if(i!==S.tool&&!(S.tr&&S.tr.p===i))pen(ctx,slotX(),slotY(i),p.c)});
+PENS.forEach(function(p,i){if(i!==S.tool&&!(S.tr&&S.tr.p===i))pen(ctx,slotX(),flipY(slotY(i)),p.c)});
 var hx=X(S.x),hy=Y(S.y);
 ctx.strokeStyle=RAIL;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X(VX),hy);ctx.lineTo(X(VX+VW),hy);ctx.moveTo(hx,Y(VY));ctx.lineTo(hx,Y(VY+VH));ctx.stroke();
 var col=S.tool>=0?PENS[S.tool].c:null;
@@ -947,7 +956,7 @@ if(col){var g=ctx.createRadialGradient(hx,hy,0,hx,hy,W*.07);g.addColorStop(0,col
 ctx.beginPath();ctx.arc(hx,hy,W*.024,0,7);
 if(S.down){ctx.fillStyle="#1D2125";ctx.fill()}else{ctx.fillStyle="rgba(29,33,37,.25)";ctx.fill();ctx.strokeStyle="#1D2125";ctx.lineWidth=1.5;ctx.stroke()}
 if(col){ctx.fillStyle=col;ctx.beginPath();ctx.arc(hx,hy,W*.011,0,7);ctx.fill();ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=1;ctx.stroke()}
-if(S.tr)pen(ctx,dockX()+(slotX()-dockX())*S.tr.f,slotY(S.tr.p),PENS[S.tr.p].c);
+if(S.tr){var tp=lpos(S.tr.p,S.tr.f);pen(ctx,tp[0],tp[1],PENS[S.tr.p].c)}
 var m=S.m,pl=Math.min(m.l,Math.max(0,dist-m.s));
 for(var i=0;i<4;i++)$("#p"+i).classList.toggle("on",S.tool===i);
 $("#sDraw").textContent=fmtN(m.cd+(m.k==="draw"?pl:0));$("#sTrav").textContent=fmtN(m.ct+(m.k==="travel"?pl:0));$("#sPct").textContent=Math.round(dist/tot*100)+"%";
@@ -1069,7 +1078,7 @@ row("Draw speed",sp2(MC.feed," mm/s",10,100,5,function(v){MC.feed=v;mch()}));row
 row("Acceleration",sp2(MC.acc," mm/s²",200,2000,100,function(v){MC.acc=v;mch()}));
 hd("Pen lift");row("Pen up angle",sp2(MK.up,"°",0,180,5,mkSet("up")));row("Pen down angle",sp2(MK.dn,"°",0,180,5,mkSet("dn")));row("Servo wait",sp2(MK.wait," ms",50,1000,50,mkSet("wait")));
 hd("Pen rack");row("Distance from sheet",sp2(RK.dock," mm",5,60,1,function(v){RK.dock=v;rkChange()}));row("Slot spacing",sp2(RK.pitch," mm",25,60,1,function(v){RK.pitch=v;rkChange()}));
-row("Slide along L",sp2(MK.side," mm",-30,30,1,mkSet("side")));row("Swap speed",sp2(MK.swap," mm/s",5,50,5,mkSet("swap")));
+row("Slide along L",sp2(MK.side," mm",-30,30,1,function(v){MK.side=v;mkSave();rkChange()}));row("Swap speed",sp2(MK.swap," mm/s",5,50,5,mkSet("swap")));
 hd("Pens");LIB.forEach(function(p){L.appendChild(penCard(p,sp2))});
 var ab=document.createElement("button");ab.className="secondary addpen";ab.textContent="Add pen";ab.onclick=function(){LIB.push({id:"p"+Date.now().toString(36)+LIB.length,n:"New pen",t:"fine",c:"#26262b",w:.4,s:.95});penSave();setUI();toast("Pen added. Load it in a rack slot on the Style step")};L.appendChild(ab);
 hd("Plotter");row("Connection",sg(["Wi-Fi","USB cable"],MK.link==="usb"?1:0,function(i){MK.link=i?"usb":"wifi";mkSave();setUI()}));var ip=document.createElement("input");ip.type="text";ip.className="field";ip.value=MK.host;ip.spellcheck=false;ip.setAttribute("autocapitalize","off");ip.setAttribute("aria-label","Plotter address");ip.onchange=function(){MK.host=ip.value.trim()||"esp3d.local";mkSave()};row("Address",ip);
@@ -1086,7 +1095,8 @@ function sgp(o,v,cb,lab){var d=document.createElement("div");d.className="seg";d
 var Z=["A3","A4","A5","A6"];sgp(Z,Z.indexOf(PAP.sz),function(i){PAP.sz=Z[i];setPaper()},"Paper size");
 sgp(["Landscape","Portrait"],PAP.port?1:0,function(i){PAP.port=i===1;setPaper()},"Orientation");
 if(PAP.port)sgp(["Turn clockwise","Turn counter-clockwise"],PAP.turn==="cw"?0:1,function(i){PAP.turn=i?"ccw":"cw";setPaper()},"Turn onto the bed");
-var n=document.createElement("p");n.className="note";n.textContent=SHW+" × "+SHH+" mm, placed on the A3 bed";B.appendChild(n)}
+var n=document.createElement("p");n.className="note";n.textContent=SHW+" × "+SHH+" mm. Lay it in the front left corner of the bed, long side toward you";B.appendChild(n);
+$("#loadTip").textContent="Lay the "+PAP.sz+" sheet in the front left corner, long side toward you. Load the pens, then start the job"}
 function runSlice(stay){if(busy)return;$("#sendState").textContent="";busy=true;playing=false;var bar=$("#bar"),bl=$("#bl"),bt=$("#doSlice");bt.disabled=true;
 function pr(p,t){bar.style.width=p+"%";bl.textContent=t}
 pr(12,"Reading image");

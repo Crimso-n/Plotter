@@ -41,7 +41,7 @@ patch(cfg, {
     'Y_MIN_ENDSTOP_INVERTING': 'false',
     'INVERT_X_DIR': 'false',   # flip if an axis moves the wrong way
     'INVERT_Y_DIR': 'false',
-    # Sheet frame from the Drawing Robot app: X0 Y0 = top-left paper corner,
+    # Sheet frame from the Drawing Robot app: X0 Y0 = the paper's front left corner,
     # pen rack at negative X (slots around X -23). Endstops sit at the MIN positions.
     'X_BED_SIZE': '427',
     'Y_BED_SIZE': '303',

@@ -33,7 +33,7 @@ def job(*ls, pen=3):
 @pytest.mark.parametrize("e", G, ids=[e["name"] for e in G])
 def test_moves_equal_the_page(e, monkeypatch):
     monkeypatch.setattr(program, "crop", lambda q, w, h: q)               # the page draws past the edge of the paper
-    j, s = recorded(e, y_switch="back")
+    j, s = recorded(e, y_switch="front")
     got, waits, _ = replay(make_program(j, s, arcs=False).lines)
     want, page_waits, _ = replay(e["out"].split("\n"))
     assert len(got) == len(want) and waits == pytest.approx(page_waits)
