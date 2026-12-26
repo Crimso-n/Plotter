@@ -4,7 +4,8 @@
 |---|---|
 | BTT SKR Mini E3 V3.0 | Marlin 2.1.2.5, XY only, pen-lift servo, `firmware/marlin/firmware.bin` |
 | Seeed XIAO ESP32-S3 | ESP3D 3.0 Wi-Fi bridge, `firmware/esp3d/esp3d-xiao-esp32s3-merged.bin` |
-| Your phone / PC | `app/Drawing-Robot.html` (your app + a Marlin export) |
+| Your Windows PC | `Drawing Robot.exe`, the program in `desktop/` (Python): sends over the USB cable or Wi-Fi |
+| Your phone | `app/Drawing-Robot.html`, the same four steps as a web page |
 
 ## Machine layout the firmware expects
 
@@ -83,10 +84,51 @@ Wi-Fi under Settings. Set the serial baud to 115200 if it asks. The plotter can 
 8. First drawing: write a word with **Text**. Standing at the front, you must be able to read it normally. If it's mirrored, Y 0 is at
    the back: the Y switch must sit at the front, as in the sketch above.
 
-## Drawing workflow
+## The Windows program
 
-Open `app/Drawing-Robot.html` in a browser on your PC or phone. It works offline; with internet it also loads
-its typeface. Four steps run along the top:
+`Drawing Robot.exe` is a single file for Windows 10 and 11. Put it anywhere and double-click it; nothing has to be installed. The first time, Windows
+may warn about an unknown publisher: click **More info**, then **Run anyway**.
+
+The window is the plotter seen from above, with its front at the bottom. Paper, rulers and pen rack stay in the same place on every step:
+
+1. **Image**: a picture, text (typed, or from a Word or text file), a 3D model (STL, OBJ), a map around a route (GPX, KML, KMZ, TCX), or shapes. Drop a file
+   anywhere on the window or try one of the samples. The paper size is chosen here too.
+2. **Style**: how it is drawn. Every change shows at once, there is no Slice button.
+3. **Preview**: plays the drawing and shows its G-code. The time is worked out from the moves the plotter really makes.
+4. **Plot**: says what to get ready, sends the drawing, and then shows where the pen is, with **Pause** and **Stop**. Over USB the window has to stay open until the
+   drawing is done. Over Wi-Fi the plotter draws by itself.
+
+- **Connection:** set to the USB cable on COM5 at 115200. Change it under **Settings → Connection**, where you can also test it. Close Pronterface first: only one
+  program can use the port.
+- **Pens:** click a pen in the rack on the screen to put another one there or to switch the slot off. All your pens are under **Settings → Pens**.
+- **Pen angles** from the first power-on checks go into **Settings → Pen lift**.
+- The settings and a list of errors are kept in `%LOCALAPPDATA%\Drawing Robot`.
+
+Its G-code makes the same moves at the rack as the page's (see below). Curves are sent as arcs (`G2`/`G3`), so files with many of them are about half as large, and
+`M204` sends the acceleration from the settings.
+
+**Run it from its source** (Python 3.12):
+
+```bash
+cd desktop
+python -m pip install -r requirements.txt
+python run.py
+```
+
+**Build the `.exe`** on Windows, into `desktop/dist`:
+
+```bash
+cd desktop
+python -m PyInstaller --noconfirm drawing_robot.spec
+```
+
+On Linux `desktop/build_exe.sh` does the same with Wine.
+
+**Tests:** `python -m pytest tests` in `desktop`. On Linux put `QT_QPA_PLATFORM=offscreen` before it, so that no window opens.
+
+## Drawing workflow (the page)
+
+Open `app/Drawing-Robot.html` in a browser on your phone or PC. It works offline. Four steps run along the top:
 
 1. **Image**: choose a picture, draw shapes, or load a 3D model or a route, then pick the paper size and orientation. The app reminds you where to lay the paper: front left corner, long side toward you.
    - **Text**: open a Word (.docx) or .txt file, or type or paste text. Lines starting with `#` become headings, and `1.` or `-` start lists. It's written in a single-stroke handwriting font (Print or Cursive) where every letter comes out a little different (**Messiness**). **New handwriting** reshuffles it, and long text flows onto several pages (pick the page on the Style step). Fonts: SIL Open Font License, see `docs/fonts-OFL.txt`.
@@ -124,8 +166,10 @@ What the Marlin G-code contains (always used by *Send to plotter*, and by Save/C
 
 Other ways to run a saved file: USB through Pronterface/Printrun at 115200, or the SKR's microSD with `M23 drawing.gcode` + `M24`.
 
-### App tests
-`node tests/test-export.js`, `node tests/test-shell.js`, `node tests/test-settings.js`, `node tests/test-send.js`, `node tests/test-pens.js`, `node tests/test-trace.js`.
+### Tests of the page
+```bash
+for t in export shell settings send pens trace text live usb; do node tests/test-$t.js || break; done
+```
 They need Node and Playwright with Chromium. `tests/mock-esp3d.js` stands in for the plotter.
 
 **Watching a job:** after **Send to plotter**, the Plot step shows the job live: progress, time left, the pen's position on the preview, and **Pause** / **Stop** (tap Stop twice). Pause lifts the pen; Resume puts it back down. If you reopen the app during a job, the Plot step finds it again.

@@ -3,7 +3,8 @@
 Read this first. It replaces rereading old chats. README.md has wiring, flashing and first-run checks.
 
 ## What this is
-A home-built A3 (420×297) pen plotter, plus the app that drives it.
+A home-built A3 (420×297) pen plotter, plus the two apps that drive it: a program for Windows in Python (`desktop/`, the owner's main one since December 2026)
+and the web page it grew from (`app/`, kept for the phone). New features go into the Windows program.
 - **Mechanics** (printed by the owner, as in the 3D build guide):
   - X on two 500 mm, 12 mm rods along the long edges.
   - Y on a 382 mm Tuli 30×30 U8 beam (8 mm flat-lip slot) with POM wheels; the rods carry the beam.
@@ -18,8 +19,9 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 ## Layout
 | Path | What |
 |---|---|
-| `app/Drawing-Robot.html` | The owner's Drawing Robot app, redesigned. Single offline HTML file, vanilla JS in one IIFE. Makes the Marlin G-code and sends it over ESP3D. |
-| `tests/` | Node + Playwright tests. `harness.js` injects a `window.__t` hook. `mock-esp3d.js` fakes the ESP3D HTTP API. |
+| `desktop/` | The Windows program: Python 3.12, PySide6, packed as one `.exe`. See "The Windows program" below. |
+| `app/Drawing-Robot.html` | The page: the owner's Drawing Robot app, redesigned. Single offline HTML file, vanilla JS in one IIFE. Makes the Marlin G-code and sends it over ESP3D or USB. |
+| `tests/` | Node + Playwright tests of the page. `harness.js` injects a `window.__t` hook. `mock-esp3d.js` fakes the ESP3D HTTP API. |
 | `firmware/marlin/` | `make_config.py` patches the official *Ender-3 / BTT SKR Mini E3 3.0* example. Built `firmware.bin` is included. |
 | `firmware/esp3d/` | ESP3D 3.0 build for the XIAO ESP32-S3: merged bin flashed at 0x0, custom partitions, notes in `BUILD.md`. |
 | `test/calibrate.gcode` | 100 mm square for checking steps/mm. |
@@ -50,10 +52,49 @@ A home-built A3 (420×297) pen plotter, plus the app that drives it.
 
 **Rack geometry:** slots at X −23, slot Y = 148.5 + (n − 2.5) × spacing, spacing 45 mm (Y 81, 126, 171, 216), T1 nearest the front. From its slot each L runs 15 mm toward the front (`MK.side` −15; an old saved +15 is turned into −15), then right, out to the paper. Near the rack the pen lift hits the standing pens, so swaps change Y only at the lane X 8 (`laneX()`) or along a slot's L; `program()` routes pick/park/end through `lane()`. Homing is `G28 Y`, then `G28 X`: X first could run through the pens. It ends at X −29 Y −6, left of the rack, so a job starts (and ends) at X0 Y0 and reaches the lane in front of the rack, not across it.
 
-## App internals worth knowing
+## The Windows program (`desktop/`)
+Same four steps, settings, styles and pen moves as the page. It draws by itself in one window and needs no browser.
+
+**Parts** of `drawing_robot/`:
+- `app.py`: start, the log, errors nobody caught. Settings and log are in `%LOCALAPPDATA%\Drawing Robot` (`settings.json`, `log.txt`).
+- `core/` knows nothing of the window (numpy and Pillow only):
+  - what is drawn: `picture`, `hand` (handwriting) with `documents` (.docx, .txt), `models` (STL, OBJ), `maps` (GPX, KML, KMZ, TCX), `shapes`
+  - how: `styles.trace()` (Contour, Pixel, Circles), `ink` (Line art), `notes`; helpers `masks`, `parts`, `heights`, `lines`. `Lines` is one packed array of points
+  - the plotter: `pens`, `sheet` (paper on the bed), `settings` (limits and choices), `program` (G-code and its times), `arcs`, `motion`
+- `link/`: `usb` (pyserial, COM5 at 115200, counts `ok`s), `wifi` (ESP3D), `follow` (moves the pen on the screen between two answers), `awake` (no sleep while it plots).
+- `ui/`: `window`, `sheet_view` (the plotter from above), `steps` (the four pages), `sources` (what each kind of thing to draw shows on Image and Style), `settings_view`,
+  `work` (what is being drawn, and the job), `worker` (the thread that traces), and the look: `theme`, `controls`, `overlay`.
+
+**Rules of the design** (approved by the owner; the 8 UI skills and the Scriber design system are behind it):
+- The sheet never moves: the same place on every step. Only the paper's contents and the left column (320 px) change.
+- Blue marks what is chosen or moving; it isn't used as a fill for decoration. One primary button per screen. Icons always have a label. Letters 13 px or larger, Saira only.
+- Every change of style shows at once: under 2 s from the picture to the finished G-code (tested), so work on whole arrays, not on one line after the other.
+  Long jobs call `check()` often, so that a newer wish stops them (`Cancelled`).
+- `flaws(window)` in `tests/test_window.py` looks for text that is cut off and for parts that overlap. Use it in the test of every new screen.
+
+**G-code** (`core/program.py`): the page's moves, plus
+- arcs (`core/arcs.py`): `G2`/`G3` within .05 mm of the points; `ARC_SUPPORT` is on in the flashed firmware
+- `M204 S<acceleration>`, so the acceleration setting counts (the page's setting doesn't reach the plotter)
+- times from the real moves (`motion.seconds()`), with .3 s for each servo move
+- Settings → Motors → *Y switch*: *Front* (as built) or *Back* (Y counted the other way, paper in the back left corner).
+
+**Compared with the page:** `tests/record.js` runs the page and saves what it makes in `tests/fixtures/`; the Python tests compare with that. Different on purpose:
+time estimates, broken Contour outlines mended, lines cut at the paper's edge, cleaner slices, reliefs, moiré and maps, dashes and dots suited to the pen in Shapes.
+
+**Tests** (422, about 50 s with 4 at a time; `pip install pytest pytest-xdist`), run in `desktop/`:
+```bash
+QT_QPA_PLATFORM=offscreen python -m pytest -q -n 4 --dist worksteal tests
+```
+`tests/fake_marlin.py` is a pretend plotter on a serial port, `tests/tour.py FOLDER` takes a picture of every screen: look at them after a change to the look.
+
+**The `.exe`:** `desktop/build_exe.sh` on Linux with Wine, or PyInstaller with `drawing_robot.spec` on Windows (README). Then `python tests/exe_test.py FOLDER` clicks through it,
+plots on a pretend COM5 and compares the drawing. The `.exe` isn't in git: send it to the owner. The versions in `requirements.txt` are the newest that also run in Wine 9;
+test the `.exe` again after changing them. `licences.txt` is packed with it (Qt is LGPL) and opens from Settings → This app.
+
+## The page: internals worth knowing
 **Steps and navigation:**
 - Four steps: `image → style → preview → plot`. `go(n)` also accepts the old names `import/design/slice/tools/export/settings`.
-- Settings live in one drawer: `openSet(tab)` / `closeSet()`.
+- Settings live in one drawer: `openSet()` / `closeSet()`.
 
 **Pens:**
 - `LIB` is the pen library: `{id,n,t,c,w,s}`, where `t` is a key of `PTYPES` (fine, ball, marker, pencil, cpencil, crayon).
@@ -97,27 +138,31 @@ Every failure has its own user-facing message, and the tests assert those messag
 
 **USB sending** (`MK.link` "usb", Settings → Plotter → Connection): Web Serial at 115200 (Chrome/Edge on a computer). The browser can't open COM5 by name: the first Send opens the port chooser, later sends reuse `getPorts()`. `usbSend()` strips comments and streams lines counting `ok`s (max 4 in flight), filling `LV` with `usb:U` so the same live monitor, Pause and Stop work. Stop sends M410, pen up, M84. `tests/test-usb.js` fakes `navigator.serial`.
 
-**Gotcha:** the app is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
+**While the preview plays:** `say(q,t)` writes a text only if it is different, and the G-code list changes only the rows that move.
+
+**Gotcha:** the page is one big global scope. New names have clashed before (`mk`, `view`), so grep for a name before adding it.
 
 ## Working rules
-- Run the tests after any app change. All must pass. Current total is 197: export 25, shell 38, settings 9, send 21, pens 30, trace 22, text 12, live 21, usb 19.
+- Run the tests after any change. All must pass: for the Windows program see above; for the page 200 (export 28, shell 38, settings 9, send 21, pens 30, trace 22,
+  text 12, live 21, usb 19), about 50 s three at a time:
   ```bash
-  node tests/test-export.js && node tests/test-shell.js && node tests/test-settings.js && node tests/test-send.js && node tests/test-pens.js && node tests/test-trace.js && node tests/test-text.js && node tests/test-live.js && node tests/test-usb.js
+  printf '%s\n' export shell settings send pens trace text live usb | xargs -P 3 -I{} node tests/test-{}.js
   ```
+- After a change to the page's G-code or tracing: `node desktop/tests/record.js`, then the Python tests.
 - Bug fixes use TDD: write a failing test, then make it pass.
 - Repo is `Crimso-n/Plotter` (public); work goes to `main`. Build sources (Marlin, ESP3D clones) live outside the repo; `.build/` is gitignored.
+- After a change send the finished file in the chat (`Drawing Robot.exe`, or the page), commit and push.
 - The owner likes short, plain answers.
 
 ## Known leftovers (not done yet)
-**Tests:**
+**The Windows program:** tested in Wine and against a pretend plotter only, not yet on the owner's PC. There the list of COM ports needs a look first.
+
+**Tests of the page:**
 - No test for missing-F.
 - No tests for a stalled server or for playback after a resize.
 
-**Dead code:** `dk`, `cview`, `homes`, `stab`, `mUI`, `pillUpdate`, the `.mach`/`.paperpill` CSS, `withcode`, and duplicate observers.
-
-**UI and polish:**
+**The page's looks:**
 - The 860 px tap-to-close breakpoint.
-- The aria-pressed MutationObserver wakes every frame.
 - theme-color, manifest and favicon are missing.
 - On a phone the preview's ruler numbers are cut off at the left and top edge.
 
