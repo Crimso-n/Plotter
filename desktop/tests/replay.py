@@ -14,7 +14,7 @@ def replay(lines, arc_step=1.0):
         w = {k: float(v) for k, v in re.findall(r"([A-Z])(-?\d+(?:\.\d+)?)", c)}
         cmd = c.split()[0]
         if cmd == "G28":
-            x, y = 0.0, 0.0
+            x, y = 0.0 if "X" in c else x, 0.0 if "Y" in c else y
         elif cmd in ("G0", "G1", "G2", "G3"):
             f = w.get("F", f)
             nx, ny = w.get("X", x), w.get("Y", y)

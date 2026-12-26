@@ -24,6 +24,8 @@ const BASELINE = 2114612; // bytes, Marlin export of the default "Sunset" pixel 
   let bad = [];
   out.forEach((l, i) => { if (/^M280 P0 S\d/.test(l) && !(out[i - 1] === 'M400' && /^G4 P\d+/.test(out[i + 1]) && /^M280 P0 S-1/.test(out[i + 2]))) bad.push(i + ': ' + out.slice(i - 1, i + 3).join(' | ')) });
   check('exportServo: every pen move waits for the motors, then switches the servo off', bad.length === 0 && out.some(l => /^M280 P0 S\d/.test(l)), bad.slice(0, 2).join(' / '));
+  // homing X first would run the pen lift through the standing pens when it starts level with the rack
+  check('exportHome: homes Y first, then X', out.filter(l => /^G28/.test(l)).map(l => l.split(' ;')[0]).join(' , ') === 'G28 Y , G28 X', out.filter(l => /^G28/.test(l)).join(' , '));
   const size = out.join('\n').length;
   check('exportCompact: < 90% of baseline size', size < BASELINE * 0.9, size + ' bytes vs ' + Math.round(BASELINE * 0.9));
   // pen swaps: the lift hits pens standing in the rack if Y changes while X < 8,

@@ -148,6 +148,14 @@ def test_times_and_places():
     assert max(map(len, p.lines)) < 96
 
 
+def test_no_wait_no_pause():
+    """The plotter waits .3 s for the servo by itself, so the extra wait can be 0."""
+    p = make_program(job([[10, 5], [10, 60]]), Settings(servo_wait=0))
+    assert not any(l.startswith("G4") for l in p.lines) and p.lift == ["M280 P0 S90", "M280 P0 S-1"]
+    slow = make_program(job([[10, 5], [10, 60]]), Settings(servo_wait=1000))
+    assert slow.seconds - p.seconds == pytest.approx(3)                    # up at the start, down, up
+
+
 def test_nothing_to_draw():
     for j in ([EMPTY] * 4, job([[5, 5], [5, 5]])):
         p = make_program(j, Settings())

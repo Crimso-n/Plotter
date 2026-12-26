@@ -499,7 +499,7 @@ function P(d){if(pen===d)return;o.push("M400","M280 P0 S"+(d?MK.dn:MK.up),"G4 P"
 function Y(i,s){return f(slotY(i)+(s?MK.side:0))}
 var lastF=null;function mv(cmd,F){o.push(cmd+(F!==lastF?" F"+F:""));lastF=F}
 o.push("; Drawing Robot -> Marlin, pen up S"+MK.up+" down S"+MK.dn+", L-slot side "+MK.side+" mm");
-o.push("G21 ; mm","G90 ; absolute");P(false);o.push("G28 X Y ; home");lastF=null;
+o.push("G21 ; mm","G90 ; absolute");P(false);o.push("G28 Y ; home, Y first: X could run through the pens in the rack","G28 X");lastF=null;
 if(src)while(src.length<o.length)src.push(-1);
 G.forEach(function(l,gi){one(l);if(src)while(src.length<o.length)src.push(gi)});return o;
 function one(l){var c=l.split(";")[0].trim(),m;

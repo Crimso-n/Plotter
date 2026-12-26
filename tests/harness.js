@@ -12,8 +12,9 @@ function buildCopy() {
   const s = fs.readFileSync(APP, 'utf8'), i = s.lastIndexOf('})();');
   const hook = 'window.__t={' + HOOK.map(h => h.includes(':') ? h : h + ':' + h).join(',') + '};';
   fs.mkdirSync(TMP, { recursive: true });
-  const out = path.join(TMP, 'app.html');
+  const out = path.join(TMP, 'app-' + process.pid + '.html'); // its own copy, so tests can run side by side
   fs.writeFileSync(out, s.slice(0, i) + hook + s.slice(i));
+  process.once('exit', () => fs.rmSync(out, { force: true }));
   return out;
 }
 

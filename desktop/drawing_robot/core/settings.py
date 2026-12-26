@@ -9,9 +9,9 @@ from .sheet import PAPERS, RackPlace, Sheet
 
 # name: (lowest, highest, step)
 RANGES = {
-    "pen_up": (0, 180, 5), "pen_down": (0, 180, 5), "servo_wait": (50, 1000, 50),
+    "pen_up": (0, 180, 5), "pen_down": (0, 180, 5), "servo_wait": (0, 1000, 50),
     "dock": (5, 18, 1), "spacing": (25, 60, 1), "slide": (-30, 30, 1), "swap_speed": (5, 50, 5),
-    "teeth": (10, 40, 2), "draw_speed": (10, 100, 5), "travel_speed": (30, 200, 10), "acceleration": (200, 2000, 100),
+    "teeth": (10, 40, 2), "draw_speed": (10, 100, 5), "travel_speed": (30, 200, 10), "acceleration": (200, 1500, 100),
 }
 CHOICES = {
     "theme": ("light", "dark"), "paper": tuple(PAPERS), "turn": ("cw", "ccw"), "microsteps": (8, 16, 32),

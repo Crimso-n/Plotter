@@ -55,7 +55,7 @@ Wi-Fi under Settings. Set the serial baud to 115200 if it asks. The plotter can 
 1. `M119`: both endstops `open`. Press each switch by hand and they should read `TRIGGERED`.
 2. `G91` then `G1 X10 F600` and `G1 Y10 F600`: X should move **away from the rack**, Y **away from the Y endstop**.
    If one goes the wrong way, flip `INVERT_X_DIR`/`INVERT_Y_DIR` in `make_config.py` and rebuild, or turn the motor plug around. Finish with `G90`.
-3. `G28 X Y`: homes. Then `M114` should report X-29 Y-6.
+3. `G28 Y`, then `G28 X`: homes. Always Y first: homing X level with the rack would hit the pens in it. Then `M114` should report X-29 Y-6.
 4. Pen angles: try `M280 P0 S90`, `M280 P0 S30` and so on. Note the angle where the pen just clears the paper (up) and where it
    presses lightly (down). Put both into the app: ⚙ Settings → Pen lift.
 5. Plot `test/calibrate.gcode` with a pen held in the clamp. Measure the square. Side ≠ 100 mm → new steps/mm =
@@ -96,7 +96,7 @@ Everything else lives under ⚙ Settings:
 What the Marlin G-code contains (always used by *Send to plotter*, and by Save/Copy while *Export for Marlin* is on):
 - `M280 P0 S<up/down>` + `G4` wait, only when the pen state changes (the app's `G0` = up, `G1` = down)
 - feedrates, written only when they change
-- `G28 X Y` at the start, `M84` at the end
+- `G28 Y`, then `G28 X` at the start, `M84` at the end
 - every `M6 Tn` expanded into L-slot moves:
   - **pick:** clamp in at the slot (X −23) → slide along L by *Slide along L* (−15 mm, toward the front) → pull out to the lane at X 8
   - **park:** go to the L opening → in to X −23 → slide back to the slot → pull out, so the wall strips the pen off the clamp.

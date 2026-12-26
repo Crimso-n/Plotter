@@ -14,24 +14,32 @@ from .pens import DRAW_ORDER
 from .sheet import BED_X, BED_Y
 
 UP, DOWN, RACK = 0, 1, 2
+AHEAD = 16                      # moves that the plotter plans ahead of the pen
 
 
 class Program:
     """lines: the G-code. at: seconds from the start until each line is done.
 
     The pen goes from xy[i - 1] to xy[i], leaving at go[i] and arriving at t[i]. kind[i]: UP, DOWN or RACK (swapping pens);
-    slot[i]: whose pen it holds, -1 for none; line[i]: the G-code line that does it.
+    slot[i]: whose pen it holds, -1 for none; line[i]: the G-code line that does it. lift, lower: the lines that move the pen.
     """
 
-    def __init__(self, lines, at, xy, kind, slot, go, t, line):
+    def __init__(self, lines, at, xy, kind, slot, go, t, line, lift, lower):
         self.lines, self.at, self.xy, self.kind, self.slot, self.go, self.t, self.line = lines, at, xy, kind, slot, go, t, line
+        self.lift, self.lower = lift, lower
         self.seconds = float(at[-1])
         d = np.concatenate(([0], np.hypot(*np.diff(xy, axis=0).T)))
         self.drawn = [float(d[(kind == DOWN) & (slot == q)].sum()) for q in range(4)]
         self.travel = float(d[kind != DOWN].sum())
         self.strokes = int(((kind[1:] == DOWN) & (kind[:-1] != DOWN)).sum())
         self.changes = len({int(q) for q in slot[kind == DOWN]})
-        self._ends = None
+        self._ends = self._down = None
+        stop = np.array([l.startswith(("M400", "G4 ", "G28", "M84")) for l in lines])
+        self._over = np.maximum.accumulate(np.where(stop, at, 0))
+        moves = np.flatnonzero([l[:3] in ("G0 ", "G1 ", "G2 ", "G3 ") for l in lines])
+        before = np.searchsorted(moves, np.arange(len(lines)), side="right") - 1 - AHEAD
+        if len(moves):
+            self._over = np.maximum(self._over, np.where(before >= 0, at[moves[np.maximum(before, 0)]], 0))
 
     def text(self):
         return "\n".join(self.lines) + "\n"
@@ -49,6 +57,21 @@ class Program:
     def time_of_line(self, n):
         """Seconds until line n is done; -1: before the first."""
         return float(self.at[min(n, len(self.at) - 1)]) if n >= 0 else 0.0
+
+    def between(self, n):
+        """The pen's time when the plotter has just taken line n: (at least, at most). Every stop before line n is over then, and all
+        but the last few moves; and it never starts a line that it has not taken."""
+        n = min(n, len(self.at) - 1)
+        return (float(self._over[n - 1]) if n > 0 else 0.0), (float(self.at[n]) if n >= 0 else 0.0)
+
+    def is_down(self, n):
+        """Whether the pen is on the paper after line n."""
+        if self._down is None:
+            now, self._down = False, []
+            for l in self.lines:
+                now = l == self.lower[0] or (now and l != self.lift[0])
+                self._down.append(now)
+        return n >= 0 and self._down[n]
 
     def line_of_byte(self, size):
         """How many lines are complete in the first `size` bytes of the file."""
@@ -143,13 +166,16 @@ def make_program(job, s, arcs=True, check=lambda: None):
     moving = np.concatenate(([0], np.cumsum(seconds(size, v, s.acceleration, begin, end, change[last]))))
     path = np.concatenate(([0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))))
     moving = np.interp(path, path[np.concatenate(([0], last))], moving)
-    lift = SERVO + s.servo_wait / 1000
-    waited = np.cumsum(change) * lift + lift
+    pause = SERVO + s.servo_wait / 1000                     # for one move of the pen lift
+    waited = np.cumsum(change) * pause + pause
     t = moving + waited
     go = np.concatenate(([0], moving[:-1])) + waited
 
     # the text
-    up_angle, down_angle, rest = round(s.pen_up), round(s.pen_down), f"G4 P{round(s.servo_wait)}"
+    # M280: Marlin moves the servo as soon as it reads it, even while earlier moves run, so M400 comes first. S-1 switches the servo
+    # off after the wait, so it does not shake while the motors run; its gears hold the pen.
+    wait = round(s.servo_wait)
+    lift, lower = ([f"M280 P0 S{round(a)}", *([f"G4 P{wait}"] if wait else []), "M280 P0 S-1"] for a in (s.pen_up, s.pen_down))
     out, point, extra = [], [], []
 
     def put(text, i, more=0.0):
@@ -157,18 +183,16 @@ def make_program(job, s, arcs=True, check=lambda: None):
         point.append(i)
         extra.append(more)
 
-    def pen(angle, i):
-        # M400: Marlin moves the servo as soon as it reads M280, while earlier moves still run. S-1 switches the servo off after
-        # the wait, so it does not shake while the motors run; its gears hold the pen.
-        for text, more in (("M400", 0), (f"M280 P0 S{angle}", SERVO), (rest, lift), ("M280 P0 S-1", lift)):
-            put(text, i, more)
+    def pen(move, i, more=0.0):
+        for text, done in zip(("M400", *move), (0, SERVO, pause, pause)):
+            put(text, i, done + more)
 
     way = f"portrait, turned {'clockwise' if s.turn == 'cw' else 'counter-clockwise'}" if s.portrait else "landscape"
-    put(f"; Drawing Robot: {s.paper} {way}, pen up S{up_angle}, down S{down_angle}", 0, -lift)
-    for text in ("G21", "G90", f"M204 S{round(s.acceleration)}"):
-        put(text, 0, -lift)
-    for text, more in (("M400", -lift), (f"M280 P0 S{up_angle}", SERVO - lift), (rest, 0), ("M280 P0 S-1", 0), ("G28 X Y", 0)):
-        put(text, 0, more)
+    for text in (f"; Drawing Robot: {s.paper} {way}", "G21", "G90", f"M204 S{round(s.acceleration)}"):
+        put(text, 0, -pause)
+    pen(lift, 0, -pause)
+    for text in ("G28 Y", "G28 X"):                         # Y first: X could run through the pens in the rack
+        put(text, 0)
     x, y = xy[:, 0].tolist(), xy[:, 1].tolist()
     kinds, changes, feed = kind.tolist(), change.tolist(), {k: f" F{round(f * 60)}" for k, f in speed.items()}
     f, line, before = None, np.zeros(n, int), 0
@@ -177,7 +201,7 @@ def make_program(job, s, arcs=True, check=lambda: None):
         if before + 1 in marks:
             put(marks[before + 1], before)
         if changes[before + 1]:
-            pen(down_angle if k == DOWN else up_angle, before)
+            pen(lower if k == DOWN else lift, before)
         line[before + 1:i + 1] = len(out)
         if c is None:
             text = f"G{1 if k else 0} X{x[i]} Y{y[i]}"
@@ -188,4 +212,4 @@ def make_program(job, s, arcs=True, check=lambda: None):
     for text in ("M400", "M84", "; done"):
         put(text, before)
     at = t[np.array(point)] + np.array(extra)
-    return Program(out, at, xy, kind, slot, go, t, line)
+    return Program(out, at, xy, kind, slot, go, t, line, lift, lower)
