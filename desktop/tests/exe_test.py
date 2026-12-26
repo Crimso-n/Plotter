@@ -128,6 +128,10 @@ def drive(exe, picture, shots, seconds):
     shot("2 style")
     click(160, -46, 1.5)
     shot("3 preview")
+    click(580, 34, .1)                                      # + twice, then Fit
+    click(580, 34, .5)
+    shot("3 zoomed")
+    click(634, 34)
     click(160, -46, 1.5)
     shot("4 plot")
     click(160, -46, 2)

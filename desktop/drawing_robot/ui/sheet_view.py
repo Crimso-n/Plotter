@@ -4,9 +4,10 @@ It stays in the same place on every step; only what is on the paper changes. Mea
 screens: a box of 888 by 542 with 1.7 of them per millimetre, scaled to the window. Text always stays 13 px.
 """
 from dataclasses import dataclass
+from time import perf_counter
 
 import numpy as np
-from PySide6.QtCore import QByteArray, QDataStream, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QByteArray, QDataStream, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform, qRgb
 from PySide6.QtWidgets import QWidget
 
@@ -24,6 +25,7 @@ PAPER = QColor("#ffffff")
 ONPAPER = QColor("#747976")                 # lines on the paper that are not ink: the same in light and dark
 WIDE = 3                                    # px; from here a line is drawn with round ends and corners
 NEAR = 6                                    # px; so close to a shape's line the mouse takes hold of it
+SLOW, REST = .04, 120                       # lines that take longer to paint, s, are only moved until the sheet has been still so long, ms
 
 
 @dataclass(frozen=True)
@@ -55,13 +57,13 @@ class Ink:
 
     def __init__(self):
         self.key = self.image = self.ways = None
-        self.done = 1
+        self.done, self.took = 1, 0                         # took: seconds for painting it from the start
 
     def upto(self, n, program, pens, scale, size, travel):
         """The first n moves. scale: (x0, sx, y0, sy) from machine mm to pixels of the picture; pens: (colour, width in mm, solidity).
         With travel, `ways` has the moves with the pen up, to be laid over it."""
-        key = id(program), tuple(pens), scale, size, travel
-        if key != self.key or n < self.done:
+        key, began = (id(program), tuple(pens), scale, size, travel), perf_counter()
+        if again := key != self.key or n < self.done:
             self.key, self.done, self.program = key, 1, program
             self.image = QImage(*size, QImage.Format.Format_RGB32)
             self.image.fill(PAPER)
@@ -77,6 +79,8 @@ class Ink:
         if n > self.done:
             self._add(np.arange(self.done, n))
             self.done = n
+        if again:
+            self.took = perf_counter() - began
         return self.image
 
     def _add(self, i):
@@ -220,6 +224,10 @@ class SheetView(QWidget):
         self.zoom, self.pan = 1.0, (0.0, 0.0)               # pan: what is in the back left corner of the frame, in mm
         self.box = QRectF(0, 0, BOX_W, BOX_H)
         self._ink, self._still, self._photo, self._others, self._held = Ink(), (None, None), (None, None), (None, None), None
+        self._whole = None, 0, None, None   # the last picture of the whole sheet: its key, how far it goes, itself, and the moves with the pen up
+        self.rough = False                  # the sheet is moving: the picture of the lines that is there moves along
+        self._rest = QTimer(self, singleShot=True, interval=REST)
+        self._rest.timeout.connect(self._sharpen)
         self._mouse = QPointF(-1, -1)
         self._grip, self._from, self._moved = None, None, False             # what the mouse holds, since where, whether it has moved
         self.setMouseTracking(True)
@@ -243,6 +251,8 @@ class SheetView(QWidget):
         self.update()
 
     def show_drawing(self, drawing, time=None):
+        if drawing is not self.drawing:
+            self._whole = None, 0, None, None
         self.drawing, self.time = drawing, time
         self.update()
 
@@ -272,9 +282,10 @@ class SheetView(QWidget):
     # ----- where things are
 
     def set_box(self, x, y, w):
-        self.box = QRectF(x, y, w, w * BOX_H / BOX_W)
+        box, self.box = self.box, QRectF(x, y, w, w * BOX_H / BOX_W)
         self._place_slots()
-        self.update()
+        if box != self.box:
+            self._stir()
 
     @property
     def k(self):
@@ -345,9 +356,20 @@ class SheetView(QWidget):
         if (zoom, pan) != (self.zoom, self.pan):
             changed, self.zoom, self.pan = zoom != self.zoom, zoom, pan
             self._point(self._mouse)
-            self.update()
+            self._stir()
             if changed:
                 self.zoomed.emit(zoom)
+
+    def _stir(self):
+        """The sheet moves or gets another size. If painting the lines takes long, they are painted when it rests."""
+        if self.drawing and self._ink.took > SLOW:
+            self.rough = True
+            self._rest.start()
+        self.update()
+
+    def _sharpen(self):
+        self.rough = False
+        self.update()
 
     def zoom_step(self, way):
         near = [z for z in LEVELS if (z > self.zoom + .01 if way > 0 else z < self.zoom - .01)]
@@ -560,12 +582,33 @@ class SheetView(QWidget):
         scale = x0 * r - a.x(), m * r, y0 * r - a.y(), sy * r
         pens = looks(d.settings.rack())
         x, y, slot, kind, i, _ = g.position(self.time) if self.time is not None else (0, 0, 0, RACK, len(g.xy), 0)
-        image = self._ink.upto(i, g, pens, scale, size, self.travel)
+        ink = self._ink
+        now = lambda: (ink.key, ink.done, ink.image, ink.ways)
+        fits = lambda key, done, *_: key and (*key[:2], key[4]) == (id(g), tuple(pens), self.travel) and done <= i
+        if self.rough and fits(*now()):
+            there = [one for one in (self._whole, now()) if fits(*one)]                 # the whole sheet under it, for what was outside until now
+        else:
+            ink.upto(i, g, pens, scale, size, self.travel)
+            there = [now()]
+            if self.zoom == 1:
+                self._whole = now()
         p.save()
         p.scale(1 / r, 1 / r)                               # pixel for pixel
-        p.drawImage(a, image)
-        if self._ink.ways:
-            p.drawImage(a, self._ink.ways)
+        p.translate(a)
+        for key, _, *layers in there:
+            x1, m1, y1, _ = key[2]                          # where it was painted for; it is there still unless the sheet is moving
+            more = scale[1] / m1
+            to = scale[0] - x1 * more, scale[2] - y1 * more
+            p.save()
+            if more == 1:
+                p.translate(*(round(v) for v in to))
+            else:
+                p.translate(*to)
+                p.scale(more, more)
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            for image in filter(None, layers):
+                p.drawImage(0, 0, image)
+            p.restore()
         p.restore()
         if kind == DOWN or (kind == UP and self.travel):    # the move it is in the middle of
             if kind == DOWN:

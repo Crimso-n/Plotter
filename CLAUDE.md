@@ -70,6 +70,7 @@ Same four steps, settings, styles and pen moves as the page. It draws by itself 
 - Blue marks what is chosen or moving; it isn't used as a fill for decoration. One primary button per screen. Icons always have a label. Letters 13 px or larger, Saira only.
 - Every change of style shows at once: under 2 s from the picture to the finished G-code (tested), so work on whole arrays, not on one line after the other.
   Long jobs call `check()` often, so that a newer wish stops them (`Cancelled`).
+- While the sheet is zoomed or dragged, the last picture of the lines moves along (`SheetView.rough`); it is painted sharp when the sheet has been still for .12 s.
 - `flaws(window)` in `tests/test_window.py` looks for text that is cut off and for parts that overlap. Use it in the test of every new screen.
 
 **G-code** (`core/program.py`): the page's moves, plus
@@ -81,7 +82,7 @@ Same four steps, settings, styles and pen moves as the page. It draws by itself 
 **Compared with the page:** `tests/record.js` runs the page and saves what it makes in `tests/fixtures/`; the Python tests compare with that. Different on purpose:
 time estimates, broken Contour outlines mended, lines cut at the paper's edge, cleaner slices, reliefs, moiré and maps, dashes and dots suited to the pen in Shapes.
 
-**Tests** (422, about 50 s with 4 at a time; `pip install pytest pytest-xdist`), run in `desktop/`:
+**Tests** (437, about 50 s with 4 at a time; `pip install pytest pytest-xdist`), run in `desktop/`:
 ```bash
 QT_QPA_PLATFORM=offscreen python -m pytest -q -n 4 --dist worksteal tests
 ```

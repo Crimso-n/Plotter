@@ -346,6 +346,99 @@ def test_a_heavy_drawing_plays_smoothly():
     assert np.median(took) < .008                           # 60 pictures a second leave 16 ms for everything
 
 
+def in_frame(sheet):
+    f = sheet.frame
+    return pixels(sheet.grab().toImage().convertToFormat(QImage.Format.Format_RGB32))[int(f.top()) + 1:int(f.bottom()) - 1, int(f.left()) + 1:int(f.right()) - 1]
+
+
+def test_a_heavy_drawing_moves_smoothly(sheet):
+    """While it is dragged, zoomed or the window gets another size, the picture that is there moves along. It is sharp again as soon as it rests."""
+    d, took = picture(0, 80, "circles"), []
+    sheet.show_drawing(d)
+    sheet.grab()
+    sheet.zoom_to(2)
+    for k in range(18):
+        if k % 3 == 0:
+            sheet.zoom_to(sheet.zoom * 1.04)
+        elif k % 3 == 1:
+            sheet._pan_to(sheet.zoom, sheet.pan[0] + 3, sheet.pan[1] + 2)
+        else:
+            sheet.set_box(36, 20, 880 - k)
+        t = time.perf_counter()
+        sheet.grab()
+        took.append(time.perf_counter() - t)
+    assert np.median(took) < .025
+    rough = in_frame(sheet)
+    assert tour.wait(lambda: not sheet.rough, 2)
+    sharp, other = in_frame(sheet), SheetView()
+    other.resize(sheet.size())
+    other.set_box(*(sheet.box.x(), sheet.box.y(), sheet.box.width()))
+    other.zoom, other.pan = sheet.zoom, sheet.pan
+    other.show_drawing(d)
+    assert np.array_equal(sharp, in_frame(other))
+    assert np.abs(rough - sharp).mean() < 20 and np.abs(np.roll(rough, 60, axis=0) - sharp).mean() > 1.3 * np.abs(rough - sharp).mean()
+
+
+@pytest.mark.parametrize("zoom, by", [(1, (0, 0)), (2, (0, 0)), (2, (6, -4)), (3, (40, 20)), (6, (0, 0)), (1.3, (-9, 3))])
+@pytest.mark.parametrize("y_switch", ["front", "back"])
+def test_the_moved_picture_is_in_the_right_place(sheet, y_switch, zoom, by):
+    """Five blocks of lines: each must be where it is when the drawing is sharp again, also in the parts that were outside before."""
+    s, at = Settings(y_switch=y_switch), [(120, 90), (230, 90), (150, 180), (260, 190), (205, 142)]
+    d = Drawing(make_program([EMPTY] * 3 + [Lines.of([np.array([[x + i / 3, y], [x + i / 3, y + 9.0]]) for x, y in at for i in range(12)])], s), s)
+    sheet.show_settings(s)
+    sheet.show_drawing(d)
+    sheet.grab()                                            # all of the sheet
+    sheet.zoom_to(1.8)
+    sheet.grab()
+    sheet._ink.took = 1                                     # as if that had taken a second
+    sheet.zoom_to(zoom)
+    sheet._pan_to(sheet.zoom, sheet.pan[0] + by[0], sheet.pan[1] + by[1])
+    assert sheet.rough
+    rough = 765 - in_frame(sheet).sum(2)
+    assert tour.wait(lambda: not sheet.rough, 2)
+    sharp = 765 - in_frame(sheet).sum(2)
+    m, seen = sheet.scale()[1], 0
+    for x, y in at:
+        x, y = (x - sheet.pan[0]) * m, (y - sheet.pan[1]) * m
+        x0, x1, y0, y1 = (round(v) for v in (x - 2 * m, x + 6 * m, y - 2 * m, y + 11 * m))
+        if x0 >= 0 and y0 >= 0 and x1 <= sharp.shape[1] and y1 <= sharp.shape[0]:
+            seen += 1
+            a, b = rough[y0:y1, x0:x1], sharp[y0:y1, x0:x1]
+            assert a.sum() == pytest.approx(b.sum(), rel=.06)
+            for axis in (0, 1):
+                n = np.arange(a.shape[axis])
+                assert (a.sum(1 - axis) * n).sum() / a.sum() == pytest.approx((b.sum(1 - axis) * n).sum() / b.sum(), abs=.4)
+    assert seen
+
+
+def test_the_moved_picture_never_shows_too_much(sheet):
+    """Neither lines that the pen has not drawn yet, nor those of the drawing before."""
+    d, other = hatch(2, 30), hatch(.1, 70)                  # lines from 50 to 108 mm; more lines, but only down to 57 mm
+    ink = lambda: (765 - in_frame(sheet).sum(2))[round((58 - sheet.pan[1]) * sheet.scale()[1]):].sum()
+    for drawing, at in ((d, 0.0), (other, None)):
+        sheet.zoom_to(1)
+        sheet.show_drawing(d)
+        sheet.grab()                                        # all lines, on the whole sheet
+        sheet.zoom_to(4, QPointF(sheet.frame.right(), sheet.frame.bottom()))
+        assert ink() == 0
+        sheet.show_drawing(drawing, at)
+        if drawing is other:                                # Python may give a new program the place of one that is gone
+            sheet._whole = ((id(other.program), *sheet._whole[0][1:]), *sheet._whole[1:]) if sheet._whole[0] else sheet._whole
+        sheet.grab()
+        sheet._ink.took = 1
+        sheet._pan_to(4, 60, 40)
+        assert sheet.rough and ink() == 0
+        tour.wait(lambda: not sheet.rough, 2)
+        assert ink() == 0
+
+
+def test_a_light_drawing_is_always_sharp(sheet):
+    sheet.show_drawing(hatch(2, 10))
+    sheet.grab()
+    sheet.zoom_to(2)
+    assert not sheet.rough
+
+
 @pytest.mark.parametrize("scale", ["back", "front"])
 def test_moves_with_the_pen_up_are_shown_on_request(sheet, scale):
     d = hatch(6, 10, y_switch=scale)
