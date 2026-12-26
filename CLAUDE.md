@@ -23,7 +23,7 @@ and the web page it grew from (`app/`, kept for the phone). New features go into
 | `app/Drawing-Robot.html` | The page: the owner's Drawing Robot app, redesigned. Single offline HTML file, vanilla JS in one IIFE. Makes the Marlin G-code and sends it over ESP3D or USB. |
 | `tests/` | Node + Playwright tests of the page. `harness.js` injects a `window.__t` hook. `mock-esp3d.js` fakes the ESP3D HTTP API. |
 | `firmware/marlin/` | `make_config.py` patches the official *Ender-3 / BTT SKR Mini E3 3.0* example. Built `firmware.bin` is included. |
-| `firmware/esp3d/` | ESP3D 3.0 build for the XIAO ESP32-S3: merged bin flashed at 0x0, custom partitions, notes in `BUILD.md`. |
+| `firmware/esp3d/` | ESP3D 3.0 build for the XIAO ESP32-S3: flash the `-merged-dio.bin` at 0x0 (the other one boot-loops), custom partitions, notes in `BUILD.md`. |
 | `test/calibrate.gcode` | 100 mm square for checking steps/mm. |
 | `docs/` | Redesign spec and implementation plan (superpowers workflow). |
 

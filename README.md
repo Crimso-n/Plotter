@@ -3,7 +3,7 @@
 | Part | What runs on it |
 |---|---|
 | BTT SKR Mini E3 V3.0 | Marlin 2.1.2.5, XY only, pen-lift servo, `firmware/marlin/firmware.bin` |
-| Seeed XIAO ESP32-S3 | ESP3D 3.0 Wi-Fi bridge, `firmware/esp3d/esp3d-xiao-esp32s3-merged.bin` |
+| Seeed XIAO ESP32-S3 | ESP3D 3.0 Wi-Fi bridge, `firmware/esp3d/esp3d-xiao-esp32s3-merged-dio.bin` |
 | Your Windows PC | `Drawing Robot.exe`, the program in `desktop/` (Python): sends over the USB cable or Wi-Fi |
 | Your phone | `app/Drawing-Robot.html`, the same four steps as a web page |
 
