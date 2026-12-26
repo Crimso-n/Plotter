@@ -1,0 +1,477 @@
+"""The plotter seen from above, its front at the bottom: paper, rulers, pen rack and pen, all to scale.
+
+It stays in the same place on every step; only what is on the paper changes. Measures without a unit are those of the approved
+screens: a box of 888 by 542 with 1.7 of them per millimetre, scaled to the window. Text always stays 13 px.
+"""
+from dataclasses import dataclass
+
+import numpy as np
+from PySide6.QtCore import QByteArray, QDataStream, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform
+from PySide6.QtWidgets import QWidget
+
+from ..core.program import DOWN, UP, Program
+from ..core.settings import Settings
+from . import theme
+from .controls import Button
+from .theme import box, painting, write
+
+BOX_W, BOX_H, MM, LEFT, TOP = 888, 542, 1.7, 130, 2
+BED_W, BED_H = 420, 297                     # what the frame shows: the largest sheet
+LEVELS = (1, 1.5, 2, 3, 4, 6, 8, 12, 16)    # zoom, step by step
+PAPER = QColor("#ffffff")
+ONPAPER = QColor("#747976")                 # lines on the paper that are not ink: the same in light and dark
+WIDE = 6                                    # px; from here a line is drawn with round ends
+
+
+@dataclass(frozen=True)
+class Drawing:
+    """A finished drawing and the settings it was made with."""
+    program: Program
+    settings: Settings
+
+
+_record = np.dtype([("kind", ">i4"), ("x", ">f8"), ("y", ">f8")])
+
+
+def _path(points, start):
+    """A QPainterPath from many points at once (Qt's own way of storing a path); start: where a new line begins."""
+    r = np.empty(len(points), _record)
+    r["kind"], r["x"], r["y"] = np.where(start, 0, 1), points[:, 0], points[:, 1]
+    data = QByteArray(np.array([len(r)], ">i4").tobytes() + r.tobytes() + np.array([0, 1], ">i4").tobytes())
+    path = QPainterPath()
+    QDataStream(data) >> path
+    return path
+
+
+class Ink:
+    """The lines of a program up to some move, as a picture. Going on only adds lines; any other change starts again."""
+
+    def __init__(self):
+        self.key = self.image = None
+        self.done = 1
+
+    def upto(self, n, program, pens, scale, size, travel):
+        """The first n moves. scale: (x0, sx, y0, sy) from machine mm to pixels of the picture; pens: (colour, width in mm, solidity)."""
+        key = id(program), tuple(pens), scale, size, travel
+        if key != self.key or n < self.done:
+            self.key, self.done, self.program = key, 1, program
+            self.image = QImage(*size, QImage.Format.Format_RGB32)
+            self.image.fill(PAPER)
+            x0, sx, y0, sy = scale
+            self.xy = program.xy * [sx, sy] + [x0, y0]
+        if n > self.done:
+            self._add(self.done, n)
+            self.done = n
+        return self.image
+
+    def _add(self, a, b):
+        g, (_, pens, scale, (w, h), travel) = self.program, self.key
+        i = np.arange(a, b)
+        p, q = self.xy[i - 1], self.xy[i]
+        reach = max(1, max(wide for _, wide, _ in pens) * abs(scale[1]))
+        seen = (np.maximum(p, q) >= -reach).all(1) & (np.minimum(p, q) <= [w + reach, h + reach]).all(1)
+        i = i[seen]
+        kind, slot = g.kind[i], g.slot[i]
+        painter = QPainter(self.image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if travel:
+            self._thin(painter, i[kind == UP], ONPAPER, .5, 1)
+        for s in range(4):
+            mine = i[(kind == DOWN) & (slot == s)]
+            if len(mine):
+                colour, wide, solid = pens[s]
+                wide *= abs(scale[1])
+                if wide < WIDE:
+                    self._thin(painter, mine, QColor(colour), wide * solid, max(1, int(np.ceil(wide))), wide)
+                else:
+                    self._round(painter, mine, colour, wide, solid)
+        painter.end()
+
+    def _thin(self, painter, i, colour, ink, n, wide=1.0):
+        """Lines a few pixels wide, as n thin ones side by side: many times faster than wide ones. How solid the pen is goes into
+        their width, because see-through colours are slow as well."""
+        a, b = self.xy[i - 1], self.xy[i]
+        d = b - a
+        size = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
+        side = np.stack((-d[:, 1], d[:, 0]), 1) / size
+        dot = size[:, 0] < .5                               # a dot, or very short: give it some length to be seen
+        a, b = np.where(dot[:, None], a - [.35, 0], a), np.where(dot[:, None], b + [.35, 0], b)
+        pen = QPen(colour, max(.06, ink / n))
+        painter.setPen(pen)
+        points, start = np.empty((2 * len(i), 2)), np.tile([True, False], len(i))
+        for off in (np.arange(n) - (n - 1) / 2) * wide / n:
+            points[0::2], points[1::2] = a + side * off, b + side * off
+            painter.drawPath(_path(points, start))
+
+    def _round(self, painter, i, colour, wide, solid):
+        painter.setPen(solid_pen(colour, wide, solid))
+        for k in range(0, len(i), 50):
+            part = i[k:k + 50]
+            new = np.concatenate(([True], np.diff(part) > 1))
+            at = np.arange(len(part)) + np.cumsum(new)
+            points, start = np.empty((len(part) + int(new.sum()), 2)), np.zeros(len(part) + int(new.sum()), bool)
+            points[at], points[at[new] - 1], start[at[new] - 1] = self.xy[part], self.xy[part[new] - 1], True
+            painter.drawPath(_path(points, start))
+
+
+def solid_pen(colour, wide, solid):
+    c = QColor(colour)
+    c.setAlphaF(solid)
+    return QPen(c, wide, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+
+
+def looks(rack):
+    """How each pen's line looks: (colour, width in mm, solidity)."""
+    return [(p.color, p.width, p.alpha()) for p in rack.pens]
+
+
+class Slot(Button):
+    """A pen in the rack, drawn by the sheet; here it can be clicked, reached with Tab and read aloud."""
+
+    def paintEvent(self, _):
+        pass
+
+
+class SheetView(QWidget):
+    slot_clicked = Signal(int)
+    zoomed = Signal(float)
+
+    def __init__(self):
+        super().__init__()
+        self.setAccessibleName("The plotter from above: paper, rulers and pen rack")
+        self.settings, self.drawing, self.picture = Settings(), None, None
+        self.fit = False                    # the picture is shown whole, with white around it
+        self.time = None                    # seconds into the program; None: everything is drawn
+        self.travel = False
+        self.chosen = -1                    # the slot whose panel is open
+        self.drop = ""                      # words shown while the sheet waits for a file
+        self.drag = False                   # a file is being held over the window
+        self.zoom, self.pan = 1.0, (0.0, 0.0)               # pan: what is in the back left corner of the frame, in mm
+        self.box = QRectF(0, 0, BOX_W, BOX_H)
+        self._ink, self._still, self._photo, self._held = Ink(), (None, None), (None, None), None
+        self.slots = [Slot("") for _ in range(4)]
+        for i, s in enumerate(self.slots):
+            s.setParent(self)
+            s.clicked.connect(lambda _=False, i=i: self.slot_clicked.emit(i))
+            s.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._name_slots()
+
+    # ----- what to show
+
+    def show_settings(self, settings):
+        self.settings = settings
+        self._name_slots()
+        self._place_slots()
+        self.update()
+
+    def show_picture(self, picture, fit):
+        self.picture, self.fit, self.drawing, self.time = picture, fit, None, None
+        self.update()
+
+    def show_drawing(self, drawing, time=None):
+        self.drawing, self.time = drawing, time
+        self.update()
+
+    def show_time(self, seconds):
+        if seconds != self.time:
+            self.time = seconds
+            self.update()
+
+    def pen_at(self):
+        """(x, y, slot) of the pen in machine coordinates while a drawing is played or plotted; slot -1: it holds none."""
+        if self.drawing is None or self.time is None:
+            return None
+        x, y, slot, *_ = self.drawing.program.position(self.time)
+        return x, y, slot
+
+    def set_slots_open(self, on):
+        for s in self.slots:
+            s.setEnabled(on)
+
+    # ----- where things are
+
+    def set_box(self, x, y, w):
+        self.box = QRectF(x, y, w, w * BOX_H / BOX_W)
+        self._place_slots()
+        self.update()
+
+    @property
+    def k(self):
+        return self.box.width() / BOX_W
+
+    @property
+    def frame(self):
+        """The part of the window that shows the bed, on whole pixels so its edges are sharp."""
+        k = self.k
+        a, b = round(self.box.x() + LEFT * k), round(self.box.y() + TOP * k)
+        return QRectF(a, b, round(BED_W * MM * k), round(BED_H * MM * k))
+
+    def scale(self, settings=None, still=False):
+        """(x0, sx, y0, sy): from machine mm to this window. still: without zoom, as for the rack."""
+        f, s = self.frame, settings or self.settings
+        z, (px, py) = (1, (0, 0)) if still else (self.zoom, self.pan)
+        m = f.width() / BED_W * z
+        if s.y_switch == "front":                           # machine Y counts from the front edge
+            return f.x() - px * m, m, f.y() + (BED_H - py) * m, -m
+        return f.x() - px * m, m, f.y() - py * m, m
+
+    def paper(self, settings=None):
+        """The sheet, in window pixels."""
+        x0, m, y0, sy = self.scale(settings)
+        sheet = (settings or self.settings).sheet()
+        return QRectF(QPointF(x0, min(y0, y0 + sheet.bed_h * sy)), QPointF(x0 + sheet.bed_w * m, max(y0, y0 + sheet.bed_h * sy)))
+
+    def _place_slots(self):
+        x0, m, y0, sy = self.scale(still=True)
+        rack = self.settings.place()
+        for i, s in enumerate(self.slots):
+            left = self.box.x() - 28
+            s.setFixedSize(round(x0 + (rack.slot_x + 10) * m - left), max(24, round(40 * self.k)))
+            s.move(round(left), round(y0 + rack.slot_y(i) * sy - s.height() / 2))
+
+    def _name_slots(self):
+        now = self._held if self._held is not None else -1
+        for i, (s, pen) in enumerate(zip(self.slots, self.settings.rack().pens)):
+            s.setAccessibleName(f"Slot {i + 1}, {pen.name}" + (", drawing now" if i == now else "" if self.settings.on[i] else ", switched off"))
+            s.setToolTip(f"Slot {i + 1}: {pen.name}. Click to change it.")
+
+    # ----- zoom
+
+    def zoom_to(self, zoom, at=None):
+        """at: the point of the window that stays where it is."""
+        zoom, f = min(16.0, max(1.0, zoom)), self.frame
+        at = at or f.center()
+        m = f.width() / BED_W
+        x, y = self.pan[0] + (at.x() - f.x()) / m / self.zoom, self.pan[1] + (at.y() - f.y()) / m / self.zoom
+        self._pan_to(zoom, x - (at.x() - f.x()) / m / zoom, y - (at.y() - f.y()) / m / zoom)
+
+    def _pan_to(self, zoom, x, y):
+        pan = min(max(0.0, x), BED_W * (1 - 1 / zoom)), min(max(0.0, y), BED_H * (1 - 1 / zoom))
+        if (zoom, pan) != (self.zoom, self.pan):
+            changed, self.zoom, self.pan = zoom != self.zoom, zoom, pan
+            self.setCursor(Qt.CursorShape.OpenHandCursor if zoom > 1 else Qt.CursorShape.ArrowCursor)
+            self.update()
+            if changed:
+                self.zoomed.emit(zoom)
+
+    def zoom_step(self, way):
+        near = [z for z in LEVELS if (z > self.zoom + .01 if way > 0 else z < self.zoom - .01)]
+        if near:
+            self.zoom_to(near[0] if way > 0 else near[-1])
+
+    def wheelEvent(self, e):
+        if self.frame.contains(e.position()) and e.angleDelta().y():
+            self.zoom_to(self.zoom * 2 ** (e.angleDelta().y() / 360), e.position())
+        e.accept()
+
+    def mousePressEvent(self, e):
+        self._from = (e.position(), self.pan) if self.zoom > 1 and self.frame.contains(e.position()) else None
+        if self._from:
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def mouseMoveEvent(self, e):
+        if getattr(self, "_from", None):
+            at, (x, y) = self._from
+            m = self.frame.width() / BED_W * self.zoom
+            self._pan_to(self.zoom, x - (e.position().x() - at.x()) / m, y - (e.position().y() - at.y()) / m)
+
+    def mouseReleaseEvent(self, _):
+        self._from = None
+        self.setCursor(Qt.CursorShape.OpenHandCursor if self.zoom > 1 else Qt.CursorShape.ArrowCursor)
+
+    def mouseDoubleClickEvent(self, e):
+        if self.frame.contains(e.position()):
+            self.zoom_to(1 if self.zoom > 1 else 3, e.position())
+
+    # ----- painting
+
+    def paintEvent(self, _):
+        pen = self.pen_at()
+        if (held := pen[2] if pen else None) != self._held:
+            self._held = held
+            self._name_slots()
+        with painting(self) as p:
+            p.drawPixmap(0, 0, self._background())
+            self._marks(p, pen)
+            f = self.frame
+            p.setClipRect(f)
+            self._sheet(p, f)
+            p.setClipping(False)
+            box(p, f.x() - 1, f.y() - 1, f.width() + 2, f.height() + 2, None, 0, theme.now.rule)
+            if pen:
+                self._pen(p, pen, f)
+
+    def _background(self):
+        """Rulers and rack; they change rarely, so they are kept as a picture."""
+        s, held, d = self.settings, -1 if self._held is None else self._held, self.devicePixelRatioF()
+        key = (theme.now.name, self.size(), self.box, d, self.zoom, self.pan, held, self.chosen, s.dock, s.spacing, s.slide, s.y_switch,
+               tuple(s.on), tuple((p.name, p.color) for p in s.rack().pens))
+        if key != self._still[0]:
+            picture = QPixmap(self.size() * d)
+            picture.setDevicePixelRatio(d)
+            picture.fill(theme.now.ground)
+            p = QPainter(picture)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            self._rulers(p)
+            self._rack(p, held)
+            p.end()
+            self._still = key, picture
+        return self._still[1]
+
+    def _rulers(self, p):
+        t, f, k = theme.now, self.frame, self.k
+        x0, m, y0, sy = self.scale()
+        step = 100 if self.zoom < 2 else 50 if self.zoom < 4 else 20 if self.zoom < 8 else 10 if self.zoom < 14 else 5
+        size = lambda n: (10 if n % 10 == 0 else 6 if n % 5 == 0 else 4) * k
+        fine = step / 10
+        first, last = int(np.ceil((f.x() - x0) / m / fine - .01)), int((f.right() - x0) / m / fine + .01)
+        words = [n for n in range(first, last + 1) if n % 10 == 0]
+        for n in range(first, last + 1):
+            p.fillRect(QRectF(round(x0 + n * fine * m), f.bottom() + 6 * k, 1, size(n)), t.edge)
+        for n in words:
+            x, text = x0 + n * fine * m, f"{n * step // 10}" + (" mm" if n == words[-1] else "")
+            wide = 80
+            at = x if x < f.x() + 4 else x - wide / 2
+            write(p, text, at, f.bottom() + 26 * k - 9, wide, 18, t.muted, 13, 400, "left" if x < f.x() + 4 else "centre", True)
+        ends = sorted(((f.y() - y0) / sy, (f.bottom() - y0) / sy))
+        first, last = int(np.ceil(ends[0] / fine - .01)), int(ends[1] / fine + .01)
+        for n in range(first, last + 1):
+            y = y0 + n * fine * sy
+            p.fillRect(QRectF(f.right() + 6 * k, round(y) - (1 if y >= f.bottom() - 1 else 0), size(n), 1), t.edge)
+            if n % 10 == 0:
+                write(p, f"{n * step // 10}", f.right() + 20 * k, y - 9, 40, 18, t.muted, 13, 400, "left", True)
+
+    def _marks(self, p, pen):
+        """Blue marks on the rulers where the pen is."""
+        if pen:
+            f, k, (x0, m, y0, sy) = self.frame, self.k, self.scale(self.drawing.settings)
+            x, y = x0 + pen[0] * m, y0 + pen[1] * sy
+            if f.x() - 1 <= x <= f.right() + 1:
+                p.fillRect(QRectF(x - 1.5, f.bottom() + 3 * k, 3, 14 * k), theme.now.blue)
+            if f.y() - 1 <= y <= f.bottom() + 1:
+                p.fillRect(QRectF(f.right() + 3 * k, y - 1.5, 14 * k, 3), theme.now.blue)
+
+    def _rack(self, p, held):
+        t, k, s, (x0, m, y0, sy) = theme.now, self.k, self.settings, self.scale(still=True)
+        rack, pens = s.place(), s.rack().pens
+        x, ys = x0 + rack.slot_x * m, [y0 + rack.slot_y(i) * sy for i in range(4)]
+        top, end = min(ys) - 39.5 * m, max(ys) + 39.5 * m
+        right = x + 10 * m
+        box(p, x - 11 * m, top, 21 * m, end - top, t.surface, 5 * k, t.rule)
+        for i, y in enumerate(ys):
+            way = QPainterPath(QPointF(x, y))               # the slot: along the rack, then out to the paper
+            way.lineTo(x, y + s.slide * sy)
+            way.lineTo(right, y + s.slide * sy)
+            p.setPen(QPen(t.recess, 11 * m, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, Qt.PenJoinStyle.RoundJoin))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(way)
+            round_dot(p, x, y, 10.2 * k, t.recess)
+            write(p, str(i + 1), x - 20, y - 13 * m - 9, 40, 18, t.muted, 13, 500, "centre")
+            if i == held:
+                pass                                        # its place is empty while it draws
+            elif not s.on[i]:
+                round_dot(p, x, y, 9 * k, None, t.edge, 1.5)
+            else:
+                round_dot(p, x, y, 10 * k, t.pen, t.pen_edge, 1)
+                round_dot(p, x, y, 6.5 * k, QColor(pens[i].color))
+            if i == self.chosen:
+                round_dot(p, x, y, 13 * k, None, t.blue, 3)
+            wide, end_x = 60 * k + 28, self.box.x() + 60 * k
+            weight = 600 if i == held else 500
+            write(p, pens[i].name, end_x - wide, y - 9, wide, 18, t.ink if s.on[i] else t.muted, 13, weight, "right")
+            if i == held:
+                line = min(wide, p.fontMetrics().horizontalAdvance(pens[i].name))
+                p.fillRect(QRectF(end_x - line, y + 9, line, 3), t.blue)
+
+    def _sheet(self, p, f):
+        d = self.drawing
+        paper = self.paper(d.settings if d else None)
+        p.fillRect(paper, PAPER)
+        if d:
+            self._drawn(p, d, paper.intersected(f))
+        elif self.picture:
+            self._picture(p, paper)
+        elif self.drop:
+            self._empty(p, paper)
+        if self.drag:
+            self._empty(p, paper, True)
+        t = theme.now
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(t.rule, 1))
+        p.drawRect(paper.adjusted(-.5, -.5, .5, .5))
+
+    def _drawn(self, p, d, part):
+        """The ink on the part of the paper that is in the frame."""
+        if part.isEmpty():
+            return
+        r, g = self.devicePixelRatioF(), d.program
+        a = QPointF(np.floor(part.x() * r), np.floor(part.y() * r))
+        size = int(np.ceil(part.right() * r) - a.x()), int(np.ceil(part.bottom() * r) - a.y())
+        x0, m, y0, sy = self.scale(d.settings)
+        scale = x0 * r - a.x(), m * r, y0 * r - a.y(), sy * r
+        pens = looks(d.settings.rack())
+        if self.time is None:
+            p.drawImage(QRectF(a.x() / r, a.y() / r, size[0] / r, size[1] / r), self._ink.upto(len(g.xy), g, pens, scale, size, self.travel))
+            return
+        x, y, slot, kind, i, _ = g.position(self.time)
+        p.drawImage(QRectF(a.x() / r, a.y() / r, size[0] / r, size[1] / r), self._ink.upto(i, g, pens, scale, size, self.travel))
+        if kind == DOWN or (kind == UP and self.travel):    # the move it is in the middle of
+            colour, wide, solid = pens[slot] if kind == DOWN else (ONPAPER, 0, .5)
+            wide *= m
+            p.setPen(solid_pen(colour, max(1, wide), solid * min(1, max(.4, wide))))
+            p.drawLine(QPointF(x0 + g.xy[i - 1][0] * m, y0 + g.xy[i - 1][1] * sy), QPointF(x0 + x * m, y0 + y * sy))
+
+    def _picture(self, p, paper):
+        """The picture as it will lie on the paper; portrait paper lies on its side."""
+        sheet, r = self.settings.sheet(), self.devicePixelRatioF()
+        m = paper.width() / sheet.bed_w
+        size = round(sheet.w * m / self.zoom * r), round(sheet.h * m / self.zoom * r)
+        key = id(self.picture), self.fit, size if self.zoom == 1 else None, sheet
+        if key != self._photo[0]:
+            im, part = self.picture.on_paper(sheet.w, sheet.h, self.fit)
+            from PIL import Image
+            if self.zoom == 1 and part[2] - part[0] > size[0]:
+                im = im.resize(size, Image.Resampling.HAMMING, box=part)
+            elif part != (0, 0, *im.size):
+                im = im.crop([round(v) for v in part])
+            data = im.tobytes()
+            self._photo = key, QPixmap.fromImage(QImage(data, *im.size, 3 * im.width, QImage.Format.Format_RGB888).copy())
+        p.save()
+        p.translate(paper.topLeft())
+        p.scale(m, m)
+        if sheet.portrait:
+            p.setTransform(QTransform(0, 1, -1, 0, sheet.h, 0) if sheet.turn == "cw" else QTransform(0, -1, 1, 0, 0, sheet.w), True)
+        p.drawPixmap(QRectF(0, 0, sheet.w, sheet.h), self._photo[1], QRectF(self._photo[1].rect()))
+        p.restore()
+
+    def _empty(self, p, paper, held=False):
+        """The dashed frame that says a file can be dropped here."""
+        m = 14 * MM * self.k
+        pen = QPen(theme.THEMES["light"].blue if held else ONPAPER, 3 if held else 1.5)
+        pen.setDashPattern([v / pen.widthF() for v in (7, 6)])
+        pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+        p.setPen(pen)
+        p.setBrush(QColor(255, 255, 255, 225) if held else Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(paper.adjusted(m, m, -m, -m), 4, 4)
+        y, ink, quiet = paper.center().y() - 23, theme.THEMES["light"].ink, theme.THEMES["light"].muted
+        if held:
+            write(p, "Drop it to open it", paper.x(), y + 10, paper.width(), 26, ink, 20, 600, "centre")
+        else:
+            write(p, "Drop a picture here", paper.x(), y, paper.width(), 26, ink, 20, 600, "centre")
+            write(p, self.drop, paper.x(), y + 26, paper.width(), 20, quiet, 15, 400, "centre")
+
+    def _pen(self, p, pen, f):
+        x0, m, y0, sy = self.scale(self.drawing.settings)
+        x, y, k = x0 + pen[0] * m, y0 + pen[1] * sy, self.k
+        if self.zoom > 1 and not f.contains(QPointF(x, y)):
+            return
+        colour = QColor(self.drawing.settings.rack().pens[pen[2]].color) if pen[2] >= 0 else PAPER
+        round_dot(p, x, y, max(8, 11 * k), theme.THEMES["light"].pen, PAPER, 2)
+        round_dot(p, x, y, max(4.5, 6.5 * k), colour)
+
+
+def round_dot(p, x, y, r, fill, line=None, width=1):
+    p.setPen(QPen(line, width) if line else Qt.PenStyle.NoPen)
+    p.setBrush(fill if fill else Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(x, y), r, r)

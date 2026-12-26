@@ -16,6 +16,7 @@ RANGES = {
 CHOICES = {
     "theme": ("light", "dark"), "paper": tuple(PAPERS), "turn": ("cw", "ccw"), "microsteps": (8, 16, 32),
     "y_switch": ("front", "back"), "link": ("usb", "wifi"), "play_speed": (1, 2, 5, 25),
+    "baud": (57600, 115200, 250000, 500000, 1000000),
 }
 
 
@@ -43,9 +44,10 @@ class Settings:
     y_switch: str = "front"
     link: str = "usb"
     port: str = "COM5"
+    baud: int = 115200
     host: str = "esp3d.local"
     play_speed: int = 1
-    show_travel: bool = True
+    show_travel: bool = False
     autoplay: bool = True
 
     @property

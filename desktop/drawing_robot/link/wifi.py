@@ -28,6 +28,11 @@ def _mb(size):
     return f"{size / 1e6:.1f} MB"
 
 
+def test(host):
+    """Raises a Problem if no plotter answers there."""
+    WifiJob(host, None, lambda state, problem: None)._command("[ESP701]")
+
+
 class WifiJob(Job):
     """attach: do not send anything, only follow what the plotter is drawing now, if anything.
 

@@ -45,11 +45,21 @@ def _registered():
         return []
 
 
+def test(port, baud=BAUD):
+    """Raises a Problem if no plotter answers there."""
+    job = UsbJob(port, None, lambda state, problem: None, baud)
+    with job._open() as p:
+        try:
+            job._greet(p)
+        except (OSError, serial.SerialException):
+            raise Problem("The plotter was disconnected", "Check the cable and the power.") from None
+
+
 class UsbJob(Job):
-    def __init__(self, port, program, tell):
+    def __init__(self, port, program, tell, baud=BAUD):
         super().__init__(program, tell)
-        self.port = port
-        self._todo = [(n, c) for n, l in enumerate(program.lines) if (c := l.split(";")[0].strip())]
+        self.port, self.baud = port, baud
+        self._todo = [(n, c) for n, l in enumerate(program.lines if program else ()) if (c := l.split(";")[0].strip())]
         self._rest, self._last = b"", ""
 
     def _work(self):
@@ -64,7 +74,7 @@ class UsbJob(Job):
 
     def _open(self):
         try:
-            return serial.Serial(self.port, BAUD, timeout=.05, write_timeout=5)
+            return serial.Serial(self.port, self.baud, timeout=.05, write_timeout=5)
         except (OSError, ValueError) as e:
             if "PermissionError" in str(e) or getattr(e, "errno", None) in (11, 13, 16):
                 raise Problem(f"{self.port} is in use", "Close Pronterface, Arduino or any other program that uses it.") from None
