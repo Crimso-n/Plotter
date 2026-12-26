@@ -95,5 +95,20 @@ const BASELINE = 2114612; // bytes, Marlin export of the default "Sunset" pixel 
   const panel = await page.$$eval('#gcode .gl', rs => rs.filter(r => r.style.display !== 'none').map(r => r.querySelector('span').textContent));
   check('exportPanel: the G-code panel shows the same numbers', JSON.stringify(panel) === JSON.stringify(raw), panel.join(' | '));
   check('no page errors', errors.length === 0, errors.join('; '));
+  // the list reuses its rows: wherever it is, each row shows its own line, and only the current one is marked
+  const list = () => page.evaluate(() => { const g = document.querySelector('#gcode'), top = g.getBoundingClientRect(), all = __t.G();
+    const rows = [...g.querySelectorAll('.gl')].filter(r => r.style.display !== 'none').map(r => { const b = r.getBoundingClientRect(); return { n: +r.querySelector('em').textContent, text: r.querySelector('span').textContent, y: b.top, seen: b.bottom > top.top && b.top < top.bottom, on: r.classList.contains('on') } }).sort((a, b) => a.y - b.y);
+    const lines = rows.filter(r => r.seen); return { from: lines[0].n, many: lines.length, inOrder: rows.every((r, i) => !i || r.n === rows[i - 1].n + 1), right: rows.every(r => r.text.replace(/ Y\S+/, '') === all[r.n].replace(/ Y\S+/, '')), on: rows.filter(r => r.on).map(r => r.n) } });
+  const still = async () => { let a = -1, l; for (let i = 0; i < 25; i++) { await page.waitForTimeout(120); l = await list(); if (l.from === a) return l; a = l.from } return l }; // it glides to its line
+  await page.evaluate(() => { const pl = []; for (let i = 0; i < 300; i++) pl.push([20 + i, 20 + (i % 7)]); __t.program([[pl], [], [], []]); document.querySelector('.gsp').style.height = __t.G().length * 21 + 'px'; __t.go('preview') });
+  const seen = [];
+  for (const v of [0, 400, 401, 1000, 250]) { await page.$eval('#scrub', (r, v) => { r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })) }, v); seen.push(await still()) }
+  check('gcodeList: every row shows its own line, one is marked', seen.every(l => l.many > 5 && l.inOrder && l.right && l.on.length === 1) && new Set(seen.map(l => l.from)).size >= 4, JSON.stringify(seen));
+  await page.$eval('#gcode', g => { g.dispatchEvent(new Event('wheel')); g.scrollTop = 0 });
+  const topped = await still();
+  check('gcodeList: scrolled to the top by hand it starts at line 0', topped.from === 0 && topped.inOrder && topped.right, JSON.stringify(topped));
+  await page.evaluate(() => __t.program([[[[60, 100], [90, 100]]], [], [], []])); await page.$eval('#scrub', r => { r.value = 0; r.dispatchEvent(new Event('input', { bubbles: true })) });
+  const fewer = await still();
+  check('gcodeList: a shorter program leaves no old lines', fewer.right && fewer.inOrder && fewer.many < 25, JSON.stringify(fewer));
   await browser.close(); finish();
 })();
