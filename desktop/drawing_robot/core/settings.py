@@ -49,6 +49,7 @@ class Settings:
     play_speed: int = 1
     show_travel: bool = False
     autoplay: bool = True
+    window: str = ""                      # where the window was, in Qt's own words
 
     @property
     def steps_per_mm(self):

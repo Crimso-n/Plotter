@@ -7,10 +7,10 @@ from dataclasses import dataclass
 
 import numpy as np
 from PySide6.QtCore import QByteArray, QDataStream, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform, qRgb
 from PySide6.QtWidgets import QWidget
 
-from ..core.program import DOWN, UP, Program
+from ..core.program import DOWN, RACK, UP, Program
 from ..core.settings import Settings
 from . import theme
 from .controls import Button
@@ -21,7 +21,7 @@ BED_W, BED_H = 420, 297                     # what the frame shows: the largest 
 LEVELS = (1, 1.5, 2, 3, 4, 6, 8, 12, 16)    # zoom, step by step
 PAPER = QColor("#ffffff")
 ONPAPER = QColor("#747976")                 # lines on the paper that are not ink: the same in light and dark
-WIDE = 6                                    # px; from here a line is drawn with round ends
+WIDE = 3                                    # px; from here a line is drawn with round ends and corners
 
 
 @dataclass(frozen=True)
@@ -45,80 +45,132 @@ def _path(points, start):
 
 
 class Ink:
-    """The lines of a program up to some move, as a picture. Going on only adds lines; any other change starts again."""
+    """The lines of a program up to some move, as a picture. Going on only adds lines; any other change starts again.
+
+    For the pen in use it keeps how much of each pixel is covered, because lines closer than a pixel have to add up. The colours of
+    different pens are multiplied, as inks on paper are.
+    """
 
     def __init__(self):
-        self.key = self.image = None
+        self.key = self.image = self.ways = None
         self.done = 1
 
     def upto(self, n, program, pens, scale, size, travel):
-        """The first n moves. scale: (x0, sx, y0, sy) from machine mm to pixels of the picture; pens: (colour, width in mm, solidity)."""
+        """The first n moves. scale: (x0, sx, y0, sy) from machine mm to pixels of the picture; pens: (colour, width in mm, solidity).
+        With travel, `ways` has the moves with the pen up, to be laid over it."""
         key = id(program), tuple(pens), scale, size, travel
         if key != self.key or n < self.done:
             self.key, self.done, self.program = key, 1, program
             self.image = QImage(*size, QImage.Format.Format_RGB32)
             self.image.fill(PAPER)
+            self.ways = QImage(*size, QImage.Format.Format_ARGB32_Premultiplied) if travel else None
+            if travel:
+                self.ways.fill(Qt.GlobalColor.transparent)
+            self.slot, self.under, self.cover = -1, None, np.zeros(size[::-1], np.uint8)
             x0, sx, y0, sy = scale
             self.xy = program.xy * [sx, sy] + [x0, y0]
+            down = program.kind == DOWN
+            self.first, self.last = down & ~np.append(False, down[:-1]), down & ~np.append(down[1:], False)
         if n > self.done:
-            self._add(self.done, n)
+            self._add(np.arange(self.done, n))
             self.done = n
         return self.image
 
-    def _add(self, a, b):
-        g, (_, pens, scale, (w, h), travel) = self.program, self.key
-        i = np.arange(a, b)
-        p, q = self.xy[i - 1], self.xy[i]
-        reach = max(1, max(wide for _, wide, _ in pens) * abs(scale[1]))
-        seen = (np.maximum(p, q) >= -reach).all(1) & (np.minimum(p, q) <= [w + reach, h + reach]).all(1)
-        i = i[seen]
-        kind, slot = g.kind[i], g.slot[i]
+    def _add(self, i):
+        kind, slot = self.program.kind[i], self.program.slot
+        if self.ways:
+            up, part = self._seen(i[kind == UP], 1)
+            if part:
+                painter = QPainter(self.ways)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                painter.setPen(QPen(ONPAPER, .5))
+                painter.drawPath(_lines(self.xy[up - 1], self.xy[up]))
+                painter.end()
+        i = i[kind == DOWN]
+        for one in np.split(i, np.flatnonzero(np.diff(slot[i])) + 1):
+            if len(one):
+                self._ink(one, int(slot[one[0]]))
+
+    def _seen(self, i, reach):
+        """The moves that touch the picture, and the part of it they are in: (x0, y0, x1, y1), None if there are none."""
+        size = np.array(self.key[3])
+        low, high = np.minimum(self.xy[i - 1], self.xy[i]) - reach, np.maximum(self.xy[i - 1], self.xy[i]) + reach
+        seen = (high > 0).all(1) & (low < size).all(1)
+        if not seen.any():
+            return i[:0], None
+        a, b = np.maximum(np.floor(low[seen].min(0)), 0), np.minimum(np.ceil(high[seen].max(0)), size)
+        return i[seen], [int(v) for v in (*a, *b)]
+
+    def _ink(self, i, slot):
+        """These moves, all of one pen."""
+        colour, wide, solid = self.key[1][slot]
+        wide *= abs(self.key[2][1])
+        if slot != self.slot:                               # another pen: what is there stays under its lines
+            self.slot, self.under = slot, self.image.copy()
+            self.cover[:] = 0
+            full = [255 - v for v in tint(colour, solid)]
+            self.table = [qRgb(*(round(255 - v * n / 255) for v in full)) for n in range(256)]
+        i, part = self._seen(i, wide / 2 + 2)
+        if not part:
+            return
+        x0, y0, x1, y1 = part
+        w, h = x1 - x0, y1 - y0
+        cover = self.cover[y0:y1, x0:x1]
+        cover += np.minimum(self._covered(i, wide, x0, y0, w, h), 255 - cover)
+        now = np.ascontiguousarray(cover)
+        layer = QImage(now.data, w, h, w, QImage.Format.Format_Indexed8)
+        layer.setColorTable(self.table)
         painter = QPainter(self.image)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if travel:
-            self._thin(painter, i[kind == UP], ONPAPER, .5, 1)
-        for s in range(4):
-            mine = i[(kind == DOWN) & (slot == s)]
-            if len(mine):
-                colour, wide, solid = pens[s]
-                wide *= abs(scale[1])
-                if wide < WIDE:
-                    self._thin(painter, mine, QColor(colour), wide * solid, max(1, int(np.ceil(wide))), wide)
-                else:
-                    self._round(painter, mine, colour, wide, solid)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        painter.drawImage(x0, y0, self.under, x0, y0, w, h)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
+        painter.drawImage(x0, y0, layer)
         painter.end()
 
-    def _thin(self, painter, i, colour, ink, n, wide=1.0):
-        """Lines a few pixels wide, as n thin ones side by side: many times faster than wide ones. How solid the pen is goes into
-        their width, because see-through colours are slow as well."""
+    def _covered(self, i, wide, x0, y0, w, h):
+        """How much of each pixel these moves cover, 0 to 255. Thin lines are drawn larger and scaled down, because Qt lets lines under
+        a pixel wide swallow each other."""
+        f = min(4, max(1, int(np.ceil(1.2 / wide))))
+        im = QImage(w * f, h * f, QImage.Format.Format_RGB32)
+        im.fill(0xff000000)
+        painter = QPainter(im)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(Qt.GlobalColor.white, wide * f, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)
         a, b = self.xy[i - 1], self.xy[i]
         d = b - a
-        size = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
-        side = np.stack((-d[:, 1], d[:, 0]), 1) / size
-        dot = size[:, 0] < .5                               # a dot, or very short: give it some length to be seen
-        a, b = np.where(dot[:, None], a - [.35, 0], a), np.where(dot[:, None], b + [.35, 0], b)
-        pen = QPen(colour, max(.06, ink / n))
-        painter.setPen(pen)
-        points, start = np.empty((2 * len(i), 2)), np.tile([True, False], len(i))
-        for off in (np.arange(n) - (n - 1) / 2) * wide / n:
-            points[0::2], points[1::2] = a + side * off, b + side * off
-            painter.drawPath(_path(points, start))
+        long = np.hypot(d[:, 0], d[:, 1])
+        if wide < WIDE or len(i) > 5000 or np.minimum(long, w + h).sum() > 50000:       # separate lines are much faster than whole strokes
+            painter.setPen(pen)
+            d *= wide * .39 / np.maximum(long, 1e-9)[:, None]                           # as much ink as the round end of the pen leaves
+            a, b = a - d * self.first[i][:, None], b + d * self.last[i][:, None]
+            painter.drawPath(_lines((a - [x0, y0]) * f, (b - [x0, y0]) * f))
+        else:
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            for k in range(0, len(i), 50):
+                part = i[k:k + 50]
+                new = np.concatenate(([True], np.diff(part) > 1))
+                at = np.arange(len(part)) + np.cumsum(new)
+                points, start = np.empty((len(part) + int(new.sum()), 2)), np.zeros(len(part) + int(new.sum()), bool)
+                points[at], points[at[new] - 1], start[at[new] - 1] = self.xy[part], self.xy[part[new] - 1], True
+                painter.drawPath(_path((points - [x0, y0]) * f, start))
+        painter.end()
+        if f > 1:
+            im = im.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        return np.frombuffer(im.constBits(), np.uint8).reshape(h, im.bytesPerLine() // 4, 4)[:, :w, 0].copy()
 
-    def _round(self, painter, i, colour, wide, solid):
-        painter.setPen(solid_pen(colour, wide, solid))
-        for k in range(0, len(i), 50):
-            part = i[k:k + 50]
-            new = np.concatenate(([True], np.diff(part) > 1))
-            at = np.arange(len(part)) + np.cumsum(new)
-            points, start = np.empty((len(part) + int(new.sum()), 2)), np.zeros(len(part) + int(new.sum()), bool)
-            points[at], points[at[new] - 1], start[at[new] - 1] = self.xy[part], self.xy[part[new] - 1], True
-            painter.drawPath(_path(points, start))
+
+def _lines(a, b):
+    """Separate lines from the points a to the points b."""
+    points = np.empty((2 * len(a), 2))
+    points[0::2], points[1::2] = a, b
+    return _path(points, np.tile([True, False], len(a)))
 
 
-def solid_pen(colour, wide, solid):
-    c = QColor(colour)
-    c.setAlphaF(solid)
-    return QPen(c, wide, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+def tint(colour, solid):
+    """The colour that white paper has where this ink covers it; on anything else it is multiplied with what is there."""
+    return [255 - solid * (255 - v) for v in QColor(colour).getRgb()[:3]]
 
 
 def looks(rack):
@@ -411,16 +463,25 @@ class SheetView(QWidget):
         x0, m, y0, sy = self.scale(d.settings)
         scale = x0 * r - a.x(), m * r, y0 * r - a.y(), sy * r
         pens = looks(d.settings.rack())
-        if self.time is None:
-            p.drawImage(QRectF(a.x() / r, a.y() / r, size[0] / r, size[1] / r), self._ink.upto(len(g.xy), g, pens, scale, size, self.travel))
-            return
-        x, y, slot, kind, i, _ = g.position(self.time)
-        p.drawImage(QRectF(a.x() / r, a.y() / r, size[0] / r, size[1] / r), self._ink.upto(i, g, pens, scale, size, self.travel))
+        x, y, slot, kind, i, _ = g.position(self.time) if self.time is not None else (0, 0, 0, RACK, len(g.xy), 0)
+        image = self._ink.upto(i, g, pens, scale, size, self.travel)
+        p.save()
+        p.scale(1 / r, 1 / r)                               # pixel for pixel, whatever Windows' scaling is
+        p.drawImage(a, image)
+        if self._ink.ways:
+            p.drawImage(a, self._ink.ways)
+        p.restore()
         if kind == DOWN or (kind == UP and self.travel):    # the move it is in the middle of
-            colour, wide, solid = pens[slot] if kind == DOWN else (ONPAPER, 0, .5)
-            wide *= m
-            p.setPen(solid_pen(colour, max(1, wide), solid * min(1, max(.4, wide))))
+            if kind == DOWN:
+                colour, wide, solid = pens[slot]
+                c, wide = QColor(*(round(v) for v in tint(colour, solid))), wide * m
+                p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
+            else:
+                c, wide = QColor(ONPAPER), .5
+            c.setAlphaF(min(1, max(.4, wide)))
+            p.setPen(QPen(c, max(1, wide), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             p.drawLine(QPointF(x0 + g.xy[i - 1][0] * m, y0 + g.xy[i - 1][1] * sy), QPointF(x0 + x * m, y0 + y * sy))
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
 
     def _picture(self, p, paper):
         """The picture as it will lie on the paper; portrait paper lies on its side."""

@@ -492,12 +492,12 @@ class Steps(QWidget):
     def sizeHint(self):
         return QSize(300, 50)
 
-    def show_at(self, at, most):
-        """at: the step shown. most: the furthest one that can be opened now."""
+    def show_at(self, at, most, least=0):
+        """at: the step shown. Those from least to most can be opened now."""
         self.at = at
         for i, s in enumerate(self.steps):
             s.state = "done" if i < at else "now" if i == at else "later"
-            s.setEnabled(i <= most)
+            s.setEnabled(least <= i <= most)
             s.setAccessibleDescription(f"Step {i + 1} of 4, " + {"done": "done", "now": "you are here", "later": "not done yet"}[s.state])
             s.update()
         self.update()

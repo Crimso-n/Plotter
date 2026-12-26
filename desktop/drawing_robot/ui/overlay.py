@@ -84,10 +84,10 @@ class Over(QWidget):
             self.deleteLater()
 
     def focusNextPrevChild(self, forward):
-        Ring.keys = True
-        around = focusable(self.panel)
+        around, now = focusable(self.panel), self.window().focusWidget()
+        if now is None or (now.isEnabled() and now.isVisible()):
+            Ring.keys = True
         if around:
-            now = self.window().focusWidget()
             i = around.index(now) if now in around else -1 if forward else 0
             around[(i + (1 if forward else -1)) % len(around)].setFocus(Qt.FocusReason.TabFocusReason if forward else Qt.FocusReason.BacktabFocusReason)
         return True
@@ -131,18 +131,25 @@ class Panel(Stack):
             box(p, 0, 0, self.width(), self.height(), theme.now.surface, 8, theme.now.edge)
 
 
-class Question(Over):
-    """Asks before something that cannot be undone. Keeping things as they are is the main button."""
-    said_yes = Signal()
+class Notice(Over):
+    """Says something that has to be read before going on."""
 
-    def __init__(self, window, title, text, keep, do_it):
+    def __init__(self, window, title, text, keep="OK", do_it=None):
         panel = Panel(352, 24, 24, 24)
         super().__init__(window, title, panel)
         panel.add(Text(title, "head"))
         panel.add(Text(text, "body"), 8)
-        self.keep, self.yes = Key(keep, "main"), Key(do_it, "fault", big=True)
-        panel.add(Row(self.keep, self.yes), 24)
+        self.keep, self.yes = Key(keep, "main"), do_it and Key(do_it, "fault", big=True)
+        panel.add(Row(*filter(None, (self.keep, self.yes))), 24)
         self.keep.clicked.connect(self.close_it)
+
+
+class Question(Notice):
+    """Asks before something that cannot be undone. Keeping things as they are is the main button."""
+    said_yes = Signal()
+
+    def __init__(self, window, title, text, keep, do_it):
+        super().__init__(window, title, text, keep, do_it)
         self.yes.clicked.connect(self._yes)
 
     def _yes(self):

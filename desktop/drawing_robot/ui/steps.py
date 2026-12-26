@@ -166,14 +166,14 @@ class ImagePage(Page):
         self.alert.hide()
         # a picture
         open_it = m.add(Key("Open a picture…", icon="open"), 24)
-        open_it.clicked.connect(lambda: self.ask_file.emit("Open a picture", PICTURES))
+        open_it.clicked.connect(self.ask_picture)
         hint = m.add(Text("Or drop one on the sheet."), 8)
         label = m.add(Text("Samples", "label"), 24)
         self.thumbs = m.add(Thumbs("Samples", [(p.name, thumb(p)) for p in samples()]), 8)
         self.thumbs.changed.connect(self._sample)
         # text
         doc = m.add(Key("Open a Word or text file…", icon="open"), 24)
-        doc.clicked.connect(lambda: self.ask_file.emit("Open a Word or text file", "Text (*.docx *.txt *.md)"))
+        doc.clicked.connect(self.ask_text)
         typed = m.add(Text("Or type it here", "label"), 24)
         self.typing = Typing("The text to write")
         paper = m.add(Paper(self.typing, 190), 8)
@@ -195,6 +195,12 @@ class ImagePage(Page):
         self.fit.changed.connect(lambda i: work.set_style(fit=bool(i)))
         self.next = self.foot.add(Key("Next: Style", "main"))
         self.next.clicked.connect(lambda: self.go.emit(1))
+
+    def ask_picture(self):
+        self.ask_file.emit("Open a picture", PICTURES)
+
+    def ask_text(self):
+        self.ask_file.emit("Open a Word or text file", "Text (*.docx *.txt *.md)")
 
     def _sample(self, i):
         self.say("")
@@ -224,7 +230,7 @@ class ImagePage(Page):
         self.turn.choose(CHOICES["turn"].index(s.turn))
         self.turn.setVisible(s.portrait)
         self.fit.choose(int(w.style.fit))
-        self.fit.setVisible(w.source == "picture")
+        self.fit.setVisible(w.source == "picture" and w.style.mode != "notes")
         self.next.setEnabled(w.something)
         self.mid.place()
 
@@ -441,7 +447,7 @@ class Listing(QWidget):
 class Player(QWidget):
     """Plays the drawing on the sheet. It goes through any drawing in about 40 seconds, but shows each change of pens long enough to see."""
     WHOLE = 40
-    moved = Signal()
+    moved, started = Signal(), Signal()     # started: or stopped
 
     def __init__(self, work):
         super().__init__()
@@ -481,6 +487,7 @@ class Player(QWidget):
     def play(self, on):
         self.playing = on
         self.key.show_playing(on)
+        self.started.emit()
 
     def go(self, seconds):
         self.t = min(self.whole, max(0.0, seconds))
@@ -606,12 +613,12 @@ class PreviewPage(Page):
 # ---------- 4: Plot
 
 class PlotPage(Page):
-    ask_save, ask_stop, ask_port, new = Signal(), Signal(), Signal(), Signal()
+    ask_save, ask_stop, ask_port, look_again, new = Signal(), Signal(), Signal(), Signal(), Signal()
 
     def __init__(self, work):
         super().__init__(work)
         m, f = self.mid, self.foot
-        self.found = True                   # whether the port is there
+        self.found, self.other = True, ""   # whether the port is there, or another one that looks like the plotter
         self.head = m.add(Text("", "head"))
         # getting ready
         self.again, self.choose = Key("Try again", "main"), Link("Choose a port")
@@ -648,13 +655,20 @@ class PlotPage(Page):
         self.work.start()
 
     def _retry(self):
-        if self.work.problem and self.found:
+        w, there = self.work, self.found
+        w.problem = None
+        if there:
             self.start()
+        elif self.other:
+            w.set(port=self.other)
+            self.look_again.emit()
         else:
-            self.work.problem = None
-            self.ask_port_again.emit()
+            self.look_again.emit()
+            self.refresh()
 
-    ask_port_again = Signal()
+    def saved(self):
+        self.save.setText("Saved")
+        QTimer.singleShot(1500, lambda: self.save.setText("Save the G-code instead…"))
 
     def refresh(self):
         w, state = self.work, self.state
@@ -670,6 +684,8 @@ class PlotPage(Page):
             self.note.setText("The pens are back in the rack and the motors are off.")
             self.order.show_pens(*w.order(w.plotted))
             self.time.say(clock(w.plotted.program.seconds), "in total")
+            more = w.source == "text" and w.page < w.pages - 1
+            self.fresh.setText(f"Next: page {w.page + 2}" if more else "New drawing")
         else:
             usb = w.settings.link == "usb"
             head, note = {
@@ -717,13 +733,15 @@ class PlotPage(Page):
         if bad:
             self.port.say("warn", bad.title, bad.text, True)
         elif usb and not self.found:
-            self.port.say("warn", f"No plotter on {s.port}", "Check the cable and the power. Close Pronterface or Arduino if it’s open.", True)
+            self.port.say("warn", f"No plotter on {s.port}", f"It is on {self.other} now." if self.other else
+                          "Check the cable and the power. Close Pronterface or Arduino if it’s open.", True)
         elif usb:
             self.port.say("usb", "Plotter found", f"USB cable on {s.port}")
         else:
             self.port.say("wifi", "Over Wi-Fi", f"The plotter at {s.host}")
         trouble = bool(bad) or (usb and not self.found)
         self.port.tail.setVisible(trouble)
+        self.again.setText(f"Use {self.other}" if self.other and not self.found and not bad else "Try again")
         self.choose.setText("Choose a port" if usb else "Change the address")
         sheet = s.sheet()
         at = "" if s.paper == "A3" else f"In the {s.y_switch} left corner"
