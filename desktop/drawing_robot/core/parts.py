@@ -19,16 +19,23 @@ def finer(lines, step):
     return Lines(a[at] + (p - a)[at] * (k / n[at])[:, None], np.concatenate(([0], end[lines.starts[1:] - 1])))
 
 
-def plain(lines):
-    """The same lines without the points in the middle of straight stretches."""
-    p = lines.points
-    if len(p) < 3:
-        return lines
-    a, b = p[1:-1] - p[:-2], p[2:] - p[1:-1]
-    straight = np.zeros(len(p), bool)
-    straight[1:-1] = (np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) <= 1e-7 * np.hypot(*a.T) * np.hypot(*b.T) + 1e-15) & ((a * b).sum(axis=1) > 0)
-    straight[lines.starts[:-1]] = straight[lines.starts[1:] - 1] = False
-    return Lines(p[~straight], np.concatenate(([0], np.cumsum(~straight)))[lines.starts])
+def fewer(lines, tol):
+    """The same lines without the points they do not need: those within tol of the straight line between their neighbours."""
+    while len(lines.points) > 2:
+        p, s = lines.points, lines.starts
+        inner = (np.arange(len(p)) - np.repeat(s[:-1], np.diff(s))) % 2 == 1        # every other point: its neighbours stay
+        inner[s[1:] - 1] = False
+        i = np.flatnonzero(inner)
+        v, d = p[i] - p[i - 1], p[i + 1] - p[i - 1]
+        size = np.maximum(np.hypot(*d.T), 1e-9)
+        along = (v * d).sum(axis=1) / size
+        drop = i[(np.abs(v[:, 0] * d[:, 1] - v[:, 1] * d[:, 0]) <= tol * size) & (along >= 0) & (along <= size)]
+        if not len(drop):
+            break
+        keep = np.ones(len(p), bool)
+        keep[drop] = False
+        lines = Lines(p[keep], np.concatenate(([0], np.cumsum(keep)))[s])
+    return lines
 
 
 def kept(lines, keep):

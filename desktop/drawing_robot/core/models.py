@@ -10,7 +10,7 @@ from PIL import Image
 from .heights import level_lines, soften
 from .ink import rounded
 from .lines import EMPTY, Lines, join, order
-from .parts import aside, finer, kept, plain, seen_part
+from .parts import aside, fewer, finer, kept, seen_part
 
 FILL = .84                                  # how much of the sheet a model takes
 TOO_MANY = 3_000_000                        # triangles
@@ -228,7 +228,7 @@ def trace_model(model, turn, how, sheet, rack, check=lambda: None):
             lines += level_lines(h, k / (rings + 1), cell, cell, h >= 0)
     edge = level_lines(soften((h >= 0).astype(float), 2), .5, cell, cell)
     lines = lines + edge + aside(edge, rack.pens[pen].width * .8)       # its outline, twice as bold
-    jobs[pen] = order(plain(lines).shift(*corner), (0, 0), check)
+    jobs[pen] = order(fewer(lines, .01).shift(*corner), (0, 0), check)
     return jobs
 
 
@@ -258,7 +258,7 @@ def slices(triangles, view, how, together, check):
     seen = view.depth[j, i] <= z + (view.high - view.low) * .05
     lines = Lines(lines.points[:, :2] * view.cell, lines.starts)
     front, behind = (lines, EMPTY) if how.see_through and together else seen_part(lines, seen, 6)
-    front, behind = (plain(l).pick(np.flatnonzero(l.lengths() >= 1)) for l in (front, behind))      # no dots where a line only touches the edge
+    front, behind = (fewer(l, .01).pick(np.flatnonzero(l.lengths() >= 1)) for l in (front, behind))      # no dots where a line only touches the edge
     return front, behind if how.see_through else EMPTY
 
 
@@ -267,15 +267,22 @@ def relief(h, sheet, how, check):
     n, side = len(h), max(sheet.w, sheet.h)
     cell, left, top = side / (n - 1), (side - sheet.w) / 2, (side - sheet.h) / 2
     x = np.arange(int(sheet.w / .5) + 1) * .5
-    at = np.clip(rounded((left + x) / cell), 0, n - 1).astype(int)
+    across = (left + x) / cell
+    near = np.clip(rounded(across), 0, n - 1).astype(int)
     horizon, lines, seen = np.full(len(x), 1e9), [], []
     for y in np.arange(sheet.h - 4, 4 - 1e-9, -how.spacing):
         check()
-        row = h[int(np.clip(rounded((top + y) / cell), 0, n - 1))][at]
-        ends = np.flatnonzero(np.diff(row >= 0, prepend=False, append=False))
+        down = float(np.clip((top + y) / cell, 0, n - 1))
+        row, a, b = h[int(rounded(down))], h[int(down)], h[min(n - 1, int(down) + 1)]
+        there = row >= 0
+        if not there.any():
+            continue
+        row = np.where((a >= 0) & (b >= 0), a + (b - a) * (down % 1), row)              # between the cells too, or the line has steps
+        height = np.interp(across, np.flatnonzero(there), row[there])
+        ends = np.flatnonzero(np.diff(there[near], prepend=False, append=False))
         for a, b in zip(ends[::2], ends[1::2]):
             if b - a > 2:
-                part = row[a:b]
+                part = height[a:b]
                 up = y - (part - np.linspace(part[0], part[-1], b - a)) * how.lift      # from one edge of the model to the other
                 lines.append(np.stack((x[a:b], up), axis=1))
                 seen.append(up < horizon[a:b] - .05 if how.look == "relief" else np.ones(b - a, bool))

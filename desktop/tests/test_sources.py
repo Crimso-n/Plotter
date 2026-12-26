@@ -12,7 +12,7 @@ from drawing_robot.core import maps as maps_
 from drawing_robot.core.lines import Lines, crop
 from drawing_robot.core.maps import Ground, Map, MapError, Terrain, maps, on_ground, open_route, trace_map
 from drawing_robot.core.models import Model, ModelError, Solid, models, open_model, picture, trace_model
-from drawing_robot.core.parts import close_to, finer, kept, seen_part, thick
+from drawing_robot.core.parts import close_to, fewer, finer, kept, seen_part, thick
 from drawing_robot.core.pens import Rack, default_library
 from drawing_robot.core.program import make_program
 from drawing_robot.core.settings import Settings
@@ -43,10 +43,27 @@ def model(i):
     return trace_model(models()[o["m3"]], tuple(r["turn"]), how, Sheet("A3", r["port"]), CMYK), [Lines.of(lines(j)) for j in r["jobs"]]
 
 
-@pytest.mark.parametrize("i", [1, 3, 5, 7, 8, 9])
-def test_see_through_slices_and_reliefs_equal_the_page(i):
+@pytest.mark.parametrize("i", [1, 3, 5, 7])
+def test_see_through_slices_equal_the_page(i):
     for a, b in zip(*model(i)):
         assert off(a, b) == 0 and off(b, a) < .0005             # the page also has pieces under 1 mm
+
+
+@pytest.mark.parametrize("i", [8, 9])
+def test_reliefs_are_the_pages_without_its_steps(i):
+    """The page takes the nearest cell of its grid, so its lines climb in steps of .9 mm."""
+    a, b = (q[3] for q in model(i))
+    assert len(a) == len(b) and off(a, b, .5) == 0 and off(b, a, .5) == 0 and off(a, b, .2) < .04 and off(b, a, .2) < .04
+
+    def bends(lines):
+        return np.concatenate([np.abs(np.diff(np.unwrap(np.arctan2(*np.diff(l, axis=0).T[::-1])))) for l in lines if len(l) > 2])
+    assert (bends(b) > .15).mean() > .25 and (bends(a) > .15).mean() < .05
+
+
+def test_a_relief_is_a_small_file():
+    m = models()[0]
+    p = make_program(trace_model(m, m.turn, Solid("relief"), Sheet(), CMYK), Settings())
+    assert len(p.text()) < 100_000 and len(p.xy) < 15_000
 
 
 @pytest.mark.parametrize("i", [0, 2, 4, 6])
@@ -60,7 +77,7 @@ def test_slices_with_hidden_parts_are_the_pages_without_its_crumbs(i):
 @pytest.mark.parametrize("i", [10, 11])
 def test_moire_draws_its_outline_only_once(i):
     a, b = (q[3] for q in model(i))
-    assert off(a, b) == 0 and .75 * b.length() < a.length() < b.length()
+    assert off(a, b, .5) < .002 and .75 * b.length() < a.length() < b.length()
 
 
 def test_a_cube_from_the_front_shows_only_its_front():
@@ -437,6 +454,18 @@ def test_a_line_along_an_edge_is_not_cut_to_pieces():
     back = ring.points[:, 1] < -.3                          # its beginning is in the middle of what is seen
     seen, hidden = seen_part(ring, ~back, 3)
     assert len(seen) == 1 and len(hidden) == 1
+
+
+def test_fewer_points_on_the_same_lines():
+    t = np.linspace(0, 2 * np.pi, 400)
+    corner = np.array([[0.0, 0], [10, 0], [20, 0], [20, 15], [20, 30]])
+    there_and_back = np.array([[0.0, 0], [5, 0], [10, 0], [10, .4], [5, .4], [0, .4]])
+    before = Lines.of([np.stack((50 * np.cos(t), 50 * np.sin(t)), axis=1), corner, there_and_back, corner[:2], corner[[0, 0, 0]]])
+    after = fewer(before, .01)
+    assert len(after) == len(before) and off(before, after, .03) == 0 and off(after, before, .03) == 0
+    assert [l.tolist() for l in after][1:3] == [[[0, 0], [20, 0], [20, 30]], [[0, 0], [10, 0], [10, .4], [0, .4]]]
+    assert len(after[0]) == 201 and np.array_equal(after[0][[0, -1]], before[0][[0, -1]]) and np.array_equal(after[3], before[3])
+    assert len(fewer(Lines.of([]), .01)) == 0
 
 
 def test_thick_lines_go_there_and_back():

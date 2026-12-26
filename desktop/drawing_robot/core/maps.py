@@ -12,7 +12,7 @@ import numpy as np
 from .heights import level_lines, soften
 from .ink import rounded
 from .lines import EMPTY, Lines, order
-from .parts import close_to, finer, seen_part, thick
+from .parts import close_to, fewer, finer, seen_part, thick
 
 STEP, LIFT, TILT, WIDTH, GAP = (1, 100), (2, 40), (10, 80), (.45, 2.5), (0, 3)
 STEPS = (1, 2, 5, 10, 20, 25, 50, 100)      # heights between lines to choose from by itself, m
@@ -261,7 +261,7 @@ def trace_map(map, how, sheet, rack, check=lambda: None, ground=None):
     route = thick(route, how.width, width[2]) + Lines.of([_disc(e.points[0], r, r == DOT, width[2]) for e, r in ends])
     jobs = [EMPTY] * 4
     for p, l in zip(pens, (lines, fifth, route)):
-        jobs[p] = jobs[p] + order(l.shift(*-ground.corner), jobs[p].points[-1] if len(jobs[p]) else (0, 0), check)
+        jobs[p] = jobs[p] + order(fewer(l, .01).shift(*-ground.corner), jobs[p].points[-1] if len(jobs[p]) else (0, 0), check)
     return jobs
 
 
