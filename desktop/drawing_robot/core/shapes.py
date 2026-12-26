@@ -89,8 +89,9 @@ def starter(sheet, pen=0):
 
 
 def fresh(kind, sheet, pen=3):
-    """A new shape in the middle of the sheet."""
-    return Shape(kind, sheet.w / 2, sheet.h / 2, round(min(sheet.w, sheet.h) * (.4 if kind == "line" else .24)), colour=only(pen))
+    """A new shape in the middle of the sheet. There is one of it; copies would be turned and larger."""
+    short = min(sheet.w, sheet.h)
+    return Shape(kind, sheet.w / 2, sheet.h / 2, round(short * (.4 if kind == "line" else .24)), colour=only(pen), dturn=5, dsize=round(short * .05))
 
 
 def only(pen):

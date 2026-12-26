@@ -7,14 +7,15 @@ from dataclasses import dataclass
 
 import numpy as np
 from PySide6.QtCore import QByteArray, QDataStream, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform, qRgb
+from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform, qRgb
 from PySide6.QtWidgets import QWidget
 
 from ..core.program import DOWN, RACK, UP, Program
 from ..core.settings import Settings
+from ..core.shapes import hit, shares
 from . import theme
 from .controls import Button
-from .theme import box, painting, write
+from .theme import box, font, painting, write
 
 BOX_W, BOX_H, MM, LEFT, TOP = 888, 542, 1.7, 130, 2
 BED_W, BED_H = 420, 297                     # what the frame shows: the largest sheet
@@ -22,6 +23,7 @@ LEVELS = (1, 1.5, 2, 3, 4, 6, 8, 12, 16)    # zoom, step by step
 PAPER = QColor("#ffffff")
 ONPAPER = QColor("#747976")                 # lines on the paper that are not ink: the same in light and dark
 WIDE = 3                                    # px; from here a line is drawn with round ends and corners
+NEAR = 6                                    # px; so close to a shape's line the mouse takes hold of it
 
 
 @dataclass(frozen=True)
@@ -176,6 +178,14 @@ def tint(colour, solid):
     return [255 - solid * (255 - v) for v in QColor(colour).getRgb()[:3]]
 
 
+def blend(colour, rack):
+    """The colour that white paper has where so much of each pen's ink lies on it."""
+    rgb = [255.0] * 3
+    for share, pen in zip(shares(colour, rack), rack.pens):
+        rgb = [v * (1 - share / 100 * (1 - c / 255)) for v, c in zip(rgb, tint(pen.color, pen.alpha()))]
+    return QColor(*(round(v) for v in rgb))
+
+
 def looks(rack):
     """How each pen's line looks: (colour, width in mm, solidity)."""
     return [(p.color, p.width, p.alpha()) for p in rack.pens]
@@ -191,6 +201,10 @@ class Slot(Button):
 class SheetView(QWidget):
     slot_clicked = Signal(int)
     zoomed = Signal(float)
+    picked = Signal(int)                    # the mouse went down on this shape
+    moved = Signal(float, float)            # its middle is to be here now, in mm on the upright sheet
+    turned = Signal(float, float)           # the model was dragged so far, in mm on the upright sheet
+    held = Signal(bool)                     # the shape or the model is being dragged, or was let go
 
     def __init__(self):
         super().__init__()
@@ -200,11 +214,15 @@ class SheetView(QWidget):
         self.time = None                    # seconds into the program; None: everything is drawn
         self.travel = False
         self.chosen = -1                    # the slot whose panel is open
-        self.drop = ""                      # words shown while the sheet waits for a file
+        self.shapes, self.ring, self.turns = [], -1, False  # what can be dragged: shapes (the one with a ring is chosen), or a model
+        self.drop = "", ""                  # words shown while there is nothing to draw: large ones, and small ones under them
         self.drag = False                   # a file is being held over the window
         self.zoom, self.pan = 1.0, (0.0, 0.0)               # pan: what is in the back left corner of the frame, in mm
         self.box = QRectF(0, 0, BOX_W, BOX_H)
         self._ink, self._still, self._photo, self._held = Ink(), (None, None), (None, None), None
+        self._mouse = QPointF(-1, -1)
+        self._grip, self._from, self._moved = None, None, False             # what the mouse holds, since where, whether it has moved
+        self.setMouseTracking(True)
         self.slots = [Slot("") for _ in range(4)]
         for i, s in enumerate(self.slots):
             s.setParent(self)
@@ -227,6 +245,13 @@ class SheetView(QWidget):
     def show_drawing(self, drawing, time=None):
         self.drawing, self.time = drawing, time
         self.update()
+
+    def hold(self, shapes, ring=-1, turns=False):
+        """What can be dragged. The shapes are painted as long as there is no drawing of them."""
+        if (shapes, ring, turns) != (self.shapes, self.ring, self.turns):
+            self.shapes, self.ring, self.turns = shapes, ring, turns
+            self._point(self._mouse)
+            self.update()
 
     def show_time(self, seconds):
         if seconds != self.time:
@@ -277,6 +302,20 @@ class SheetView(QWidget):
         sheet = (settings or self.settings).sheet()
         return QRectF(QPointF(x0, min(y0, y0 + sheet.bed_h * sy)), QPointF(x0 + sheet.bed_w * m, max(y0, y0 + sheet.bed_h * sy)))
 
+    def _on_sheet(self, at):
+        """A place in the window, in mm on the upright sheet."""
+        paper, sheet = self.paper(), self.settings.sheet()
+        m = paper.width() / sheet.bed_w
+        return sheet.from_bed(((at.x() - paper.x()) / m, (at.y() - paper.y()) / m))
+
+    def _upright(self, p):
+        """Lets a painter work in mm on the upright sheet; portrait paper lies on its side."""
+        paper, sheet = self.paper(), self.settings.sheet()
+        p.translate(paper.topLeft())
+        p.scale(paper.width() / sheet.bed_w, paper.width() / sheet.bed_w)
+        if sheet.portrait:
+            p.setTransform(QTransform(0, 1, -1, 0, sheet.h, 0) if sheet.turn == "cw" else QTransform(0, -1, 1, 0, 0, sheet.w), True)
+
     def _place_slots(self):
         x0, m, y0, sy = self.scale(still=True)
         rack = self.settings.place()
@@ -305,7 +344,7 @@ class SheetView(QWidget):
         pan = min(max(0.0, x), BED_W * (1 - 1 / zoom)), min(max(0.0, y), BED_H * (1 - 1 / zoom))
         if (zoom, pan) != (self.zoom, self.pan):
             changed, self.zoom, self.pan = zoom != self.zoom, zoom, pan
-            self.setCursor(Qt.CursorShape.OpenHandCursor if zoom > 1 else Qt.CursorShape.ArrowCursor)
+            self._point(self._mouse)
             self.update()
             if changed:
                 self.zoomed.emit(zoom)
@@ -320,20 +359,65 @@ class SheetView(QWidget):
             self.zoom_to(self.zoom * 2 ** (e.angleDelta().y() / 360), e.position())
         e.accept()
 
+    # ----- dragging
+
+    def _under(self, at):
+        """What the mouse would take hold of here: the number of a shape, "turn", "pan" or None."""
+        if not self.frame.contains(at):
+            return None
+        if self.shapes:
+            n = hit(self.shapes, *self._on_sheet(at), NEAR * self.settings.sheet().bed_w / self.paper().width())
+            if n >= 0:
+                return n
+        return "pan" if self.zoom > 1 else "turn" if self.turns and self.paper().contains(at) else None
+
+    def _point(self, at):
+        """The mouse is here: its cursor shows what it can do."""
+        self._mouse = at
+        what, C = self._under(at) if self._grip is None else self._grip, Qt.CursorShape
+        shape = C.ArrowCursor if what is None else C.SizeAllCursor if isinstance(what, int) else C.OpenHandCursor if self._grip is None else C.ClosedHandCursor
+        if self.cursor().shape() != shape:
+            self.setCursor(shape)
+
     def mousePressEvent(self, e):
-        self._from = (e.position(), self.pan) if self.zoom > 1 and self.frame.contains(e.position()) else None
-        if self._from:
-            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        if e.button() == Qt.MouseButton.LeftButton:
+            at = e.position()
+            self._grip, self._from, self._moved = self._under(at), (at, self.pan), False
+            if isinstance(self._grip, int):
+                s = self.shapes[self._grip]
+                self._from = self._on_sheet(at) - (s.x, s.y)            # from its middle to the mouse
+                self.picked.emit(self._grip)
+            self._point(at)
 
     def mouseMoveEvent(self, e):
-        if getattr(self, "_from", None):
-            at, (x, y) = self._from
-            m = self.frame.width() / BED_W * self.zoom
-            self._pan_to(self.zoom, x - (e.position().x() - at.x()) / m, y - (e.position().y() - at.y()) / m)
+        at = e.position()
+        if self._grip == "pan":
+            (a, (x, y)), m = self._from, self.frame.width() / BED_W * self.zoom
+            self._pan_to(self.zoom, x - (at.x() - a.x()) / m, y - (at.y() - a.y()) / m)
+        elif self._grip is not None:
+            if not self._moved:
+                self._moved = True
+                self.held.emit(True)
+            if self._grip == "turn":
+                far, self._from = self._on_sheet(at) - self._on_sheet(self._from[0]), (at, self.pan)
+                self.turned.emit(*far)
+            else:
+                self.moved.emit(*np.round(self._on_sheet(at) - self._from))
+        else:
+            self._point(at)
 
-    def mouseReleaseEvent(self, _):
-        self._from = None
-        self.setCursor(Qt.CursorShape.OpenHandCursor if self.zoom > 1 else Qt.CursorShape.ArrowCursor)
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.let_go()
+            self._point(e.position())
+
+    def leaveEvent(self, _):
+        self._mouse = QPointF(-1, -1)
+
+    def let_go(self):
+        if self._moved:
+            self.held.emit(False)
+        self._grip, self._moved = None, False
 
     def mouseDoubleClickEvent(self, e):
         if self.frame.contains(e.position()):
@@ -447,8 +531,12 @@ class SheetView(QWidget):
             self._drawn(p, d, paper.intersected(f))
         elif self.picture:
             self._picture(p, paper)
-        elif self.drop:
+        elif self.shapes:
+            self._shapes(p, paper)
+        elif self.drop[0]:
             self._empty(p, paper)
+        if 0 <= self.ring < len(self.shapes):
+            self._around(p, self.shapes[self.ring], paper)
         if self.drag:
             self._empty(p, paper, True)
         t = theme.now
@@ -491,7 +579,7 @@ class SheetView(QWidget):
         sheet, r = self.settings.sheet(), self.devicePixelRatioF()
         m = paper.width() / sheet.bed_w
         size = round(sheet.w * m / self.zoom * r), round(sheet.h * m / self.zoom * r)
-        key = id(self.picture), self.fit, size if self.zoom == 1 else None, sheet
+        key = self.picture, self.fit, size if self.zoom == 1 else None, sheet
         if key != self._photo[0]:
             im, part = self.picture.on_paper(sheet.w, sheet.h, self.fit)
             from PIL import Image
@@ -502,12 +590,38 @@ class SheetView(QWidget):
             data = im.tobytes()
             self._photo = key, QPixmap.fromImage(QImage(data, *im.size, 3 * im.width, QImage.Format.Format_RGB888).copy())
         p.save()
-        p.translate(paper.topLeft())
-        p.scale(m, m)
-        if sheet.portrait:
-            p.setTransform(QTransform(0, 1, -1, 0, sheet.h, 0) if sheet.turn == "cw" else QTransform(0, -1, 1, 0, 0, sheet.w), True)
+        self._upright(p)
         p.drawPixmap(QRectF(0, 0, sheet.w, sheet.h), self._photo[1], QRectF(self._photo[1].rect()))
         p.restore()
+
+    def _shapes(self, p, paper):
+        """The shapes themselves: lines as wide as they will be, in the colours their pens make together."""
+        rack = self.settings.rack()
+        p.save()
+        p.setClipRect(paper, Qt.ClipOperation.IntersectClip)
+        self._upright(p)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
+        for shape in self.shapes:
+            for i in range(shape.copies):
+                s = shape.copy(i)
+                points = s.points()
+                p.setPen(QPen(blend(s.colour, rack), s.width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.drawPath(_path(points, np.arange(len(points)) == 0))
+        p.restore()
+
+    def _around(self, p, shape, paper):
+        """A ring around the chosen shape and a dot in its middle."""
+        sheet, blue = self.settings.sheet(), theme.THEMES["light"].blue
+        m, (x, y) = paper.width() / sheet.bed_w, sheet.to_bed((shape.x, shape.y))
+        x, y = paper.x() + x * m, paper.y() + y * m
+        r, line = (shape.reach() + shape.width / 2) * m + 6, QPen(blue, 1.5)
+        line.setDashPattern([4, 3])
+        line.setCapStyle(Qt.PenCapStyle.FlatCap)
+        p.setPen(line)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(x, y), r, r)
+        round_dot(p, x, y, 3.5, blue)
 
     def _empty(self, p, paper, held=False):
         """The dashed frame that says a file can be dropped here."""
@@ -518,12 +632,18 @@ class SheetView(QWidget):
         p.setPen(pen)
         p.setBrush(QColor(255, 255, 255, 225) if held else Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(paper.adjusted(m, m, -m, -m), 4, 4)
-        y, ink, quiet = paper.center().y() - 23, theme.THEMES["light"].ink, theme.THEMES["light"].muted
-        if held:
-            write(p, "Drop it to open it", paper.x(), y + 10, paper.width(), 26, ink, 20, 600, "centre")
-        else:
-            write(p, "Drop a picture here", paper.x(), y, paper.width(), 26, ink, 20, 600, "centre")
-            write(p, self.drop, paper.x(), y + 26, paper.width(), 20, quiet, 15, 400, "centre")
+        t, room = theme.THEMES["light"], paper.adjusted(m + 8, m, -m - 8, -m)
+        large, small = ("Drop it to open it", "") if held else self.drop
+        texts, flags = [(large, font(20, 600), t.ink), (small, font(15, 400), t.muted)], Qt.AlignmentFlag.AlignHCenter | Qt.TextFlag.TextWordWrap
+        high = [QFontMetricsF(f).boundingRect(QRectF(0, 0, room.width(), 999), flags, text).height() if text else 0 for text, f, _ in texts]
+        if sum(high) > room.height():
+            texts, high = texts[:1], high[:1]
+        y = room.center().y() - sum(high) / 2
+        for (text, f, colour), h in zip(texts, high):
+            p.setFont(f)
+            p.setPen(colour)
+            p.drawText(QRectF(room.x(), y, room.width(), h), flags, text)
+            y += h
 
     def _pen(self, p, pen, f):
         x0, m, y0, sy = self.scale(self.drawing.settings)

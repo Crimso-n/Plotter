@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QApplication, QWidget
 from drawing_robot.core.picture import ASSETS
 from drawing_robot.core.settings import Settings
 from drawing_robot.ui import theme
-from drawing_robot.ui.controls import (Box, IconKey, Key, Line, Link, Number, PenDots, PlayKey, Rows, Segments, Select, Slider, Steps, Tabs, Thumbs, Toggle)
+from drawing_robot.ui.controls import (Box, IconKey, Key, Line, Link, Number, Pager, PenDots, PlayKey, Rows, Segments, Select, Slider, Steps, Tabs,
+                                       Thumbs, Tile, Toggle)
 
 LEFT, K = Qt.MouseButton.LeftButton, Qt.Key
 
@@ -61,7 +62,7 @@ def wheel(w):
 @pytest.mark.parametrize("make, low, words", [
     (lambda: Key("Next: Style", "main"), 44, "Next: Style"), (lambda: Key("Add a pen", icon="plus"), 36, "Add a pen"),
     (lambda: Key("Stop", "fault", big=True), 44, "Stop"), (lambda: Link("More options"), 36, "More options"),
-    (lambda: IconKey("plus", "Zoom in"), 36, "Zoom in"), (PlayKey, 44, "Play the preview")])
+    (lambda: IconKey("plus", "Zoom in"), 36, "Zoom in"), (PlayKey, 44, "Play the preview"), (lambda: Tile("Circle", "circle", "Add a circle"), 44, "Add a circle")])
 def test_buttons(show, make, low, words):
     b = show(make())
     got = said(b.clicked)
@@ -145,6 +146,45 @@ def test_slider(show):
     s.grab()
 
 
+def test_a_slider_says_when_it_is_held(show):
+    s = show(Slider("Turned", -45, 45, .5, lambda v: f"{v:g}°", 8))
+    held, got = said(s.held), said(s.changed)
+    middle = QPoint(s.rail.width() // 2, 12)
+    s.set(0)
+    QTest.mousePress(s.rail, LEFT, pos=middle)
+    QTest.mouseMove(s.rail, middle + QPoint(30, 0))
+    assert held == [True] and got and got[-1] > 5
+    QTest.mouseRelease(s.rail, LEFT, pos=middle + QPoint(30, 0))
+    s.rail.setFocus()
+    QTest.keyClick(s.rail, K.Key_Left)
+    assert held == [True, False]                            # the keyboard does not hold it
+
+
+def test_a_slider_with_less_than_nothing_is_filled_from_its_middle(show):
+    s, blue = show(Slider("Turned", -45, 45, .5, lambda v: f"{v:g}°")), theme.now.blue
+    line = lambda: [x for x in range(s.width()) if s.grab().toImage().pixelColor(x, 24 + 12) == blue]
+    s.set(0)
+    assert line() == []
+    s.set(30)
+    assert min(line()) == pytest.approx(s.width() / 2, abs=8) and max(line()) > s.width() * .7
+    s.set(-30)
+    assert max(line()) == pytest.approx(s.width() / 2, abs=8) and min(line()) < s.width() * .3
+    s.range(0, 90, 1, 0)
+    s.set(45)
+    assert min(line()) < 12
+
+
+def test_pager(show):
+    p = show(Pager("page"))
+    got = said(p.changed)
+    p.show_at(0, 3, "Page 1 of 3")
+    assert not p.back.isEnabled() and name(p.back) == "Page before" and name(p.next) == "Next page" and p.accessibleName() == "Page 1 of 3"
+    QTest.mouseClick(p.next, LEFT)
+    assert got == [1]
+    p.show_at(0, 1, "Page 1 of 1")
+    assert not p.back.isVisible() and not p.next.isVisible()
+
+
 def test_switch(show):
     s = show(Toggle("Edge lines", "Also draws faint edges"), 272)
     got = said(s.changed)
@@ -186,7 +226,8 @@ def test_number(show):
     assert not n.plus.isEnabled() and n.minus.isEnabled()
     m = len(got)
     wheel(n)
-    assert len(got) == m
+    n.range(0, 100)
+    assert len(got) == m and n.value() == 100 and not n.plus.isEnabled()
     assert name(n) == "Pen up" and name(n.minus) == "Pen up: less"
     b.grab()
 

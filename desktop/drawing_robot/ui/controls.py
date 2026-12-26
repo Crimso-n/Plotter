@@ -119,6 +119,26 @@ class Key(Pressed):
             write(p, self.text(), x, y, text + 1, h, colour)
 
 
+class Tile(Pressed):
+    """A key with an icon over its name."""
+
+    def __init__(self, text, icon, says):
+        super().__init__(text)
+        self.icon = icon
+        self.setAccessibleName(says)
+
+    def sizeHint(self):
+        return QSize(62, 60)
+
+    def paintEvent(self, _):
+        t, w, y = theme.now, self.width(), self.y0
+        with painting(self) as p:
+            box(p, 0, 4, w, 56, t.edge)
+            box(p, 0, y, w, 56, t.surface, line=t.edge)
+            icon(p, self.icon, (w - 24) / 2, y + 7, t.ink, 24, 1.6)
+            write(p, self.text(), 2, y + 33, w - 4, 18, t.ink, 13, 500, "centre")
+
+
 class Link(Button):
     """A quiet button: words, underlined unless there is an icon that says enough."""
 
@@ -430,6 +450,7 @@ class PenDots(Choices):
                 dot(p, 9, 9, 18, self.pen.color)
 
     def __init__(self, name="Pen"):
+        """At most 112 px of name."""
         super().__init__(name)
         self.name = name
         for _ in range(4):
@@ -458,7 +479,7 @@ class PenDots(Choices):
 
     def paintEvent(self, _):
         with painting(self) as p:
-            write(p, self.name, 0, 0, 100, 36, theme.now.ink)
+            write(p, self.name, 0, 0, 112, 36, theme.now.ink)
 
 
 class Steps(QWidget):
@@ -518,8 +539,10 @@ class Steps(QWidget):
 # ---------- how much
 
 class Rail(QSlider):
-    """A carriage on a rail. ticks: the marks under it, evenly spread, one less than there are of them."""
+    """A carriage on a rail. ticks: the marks under it, evenly spread, one less than there are of them. zero: how far along nothing is,
+    where the blue begins."""
     bleed = NONE
+    zero = 0.0
 
     def __init__(self, name, top, ticks=0):
         super().__init__(Qt.Orientation.Horizontal)
@@ -566,23 +589,33 @@ class Rail(QSlider):
                     p.fillRect(min(6 + w, int(7 + w * i / self.ticks)), 25, 1, 4, t.edge)
             p.fillRect(7, 11, w, 2, t.edge)
             if on:
-                box(p, 7, 10.5, x, 3, t.blue, 0)
+                a, b = sorted((w * self.zero, x))
+                box(p, 7 + a, 10.5, b - a, 3, t.blue, 0)
             box(p, x, 1, 14, 22, t.ink if on else t.edge, 2)
             box(p, x + 6, 7, 2, 10, t.on_ink, 0)
 
 
 class Slider(QWidget):
-    """A rail with its name and its value. changed: the user moved it, with the new value."""
+    """A rail with its name and its value. changed: the user moved it, with the new value; held: the mouse took hold of it or let go."""
     bleed = NONE
     changed = Signal(float)
+    held = Signal(bool)
 
     def __init__(self, name, low, high, step, show, ticks=0):
         super().__init__()
-        self.name, self.low, self.step, self.show_value = name, low, step, show
-        self.rail = Rail(name, round((high - low) / step), ticks)
+        self.name, self.show_value = name, show
+        self.rail = Rail(name, 1)
         self.rail.setParent(self)
+        self.range(low, high, step, ticks)
         self.rail.valueChanged.connect(self._moved)
-        self._quiet = False
+        self.rail.sliderPressed.connect(lambda: self.held.emit(True))
+        self.rail.sliderReleased.connect(lambda: self.held.emit(False))
+
+    def call(self, name):
+        if name != self.name:
+            self.name = name
+            self.rail.setAccessibleName(name)
+            self.update()
 
     @property
     def value(self):
@@ -607,7 +640,9 @@ class Slider(QWidget):
     def range(self, low, high, step, ticks):
         self._quiet = True
         self.low, self.step, self.rail.ticks = low, step, ticks
+        self.rail.zero = max(0, -low / (high - low))
         self.rail.setRange(0, round((high - low) / step))
+        self.rail.setPageStep(max(1, self.rail.maximum() // 10))
         self._quiet = False
 
     def sizeHint(self):
@@ -673,9 +708,9 @@ class Toggle(QCheckBox):
 # ---------- words and numbers
 
 class Text(QLabel):
-    """Words to read. head, label, body or small; a number stays with its unit."""
+    """Words to read. head, group (over several sliders), label, body or small; a number stays with its unit."""
     bleed = NONE
-    LOOK = {"head": (20, 600, "ink"), "label": (15, 500, "ink"), "body": (15, 400, "ink"), "small": (13, 400, "muted"), "note": (13, 400, "ink")}
+    LOOK = {"head": (20, 600, "ink"), "group": (15, 600, "ink"), "label": (15, 500, "ink"), "body": (15, 400, "ink"), "small": (13, 400, "muted"), "note": (13, 400, "ink")}
 
     def __init__(self, text="", look="small", colour=None):
         super().__init__()
@@ -897,6 +932,12 @@ class Number(QDoubleSpinBox):
         self._quiet = False
         self._ends()
 
+    def range(self, low, high):
+        self._quiet = True
+        self.setRange(low, high)
+        self._quiet = False
+        self._ends()
+
     def _ends(self):
         self.minus.setEnabled(self.value() > self.minimum())
         self.plus.setEnabled(self.value() < self.maximum())
@@ -913,6 +954,40 @@ class Number(QDoubleSpinBox):
 
     def wheelEvent(self, e):
         e.ignore()
+
+
+class Pager(QWidget):
+    """Which one of several is shown. changed: the user wants to see this one."""
+    bleed = (8, 0, 8, 0)
+    changed = Signal(int)
+
+    def __init__(self, what):
+        super().__init__()
+        self.at, self.text = 0, ""
+        self.back, self.next = IconKey("back", f"{what} before".capitalize()), IconKey("next", f"Next {what}")
+        for k, way in ((self.back, -1), (self.next, 1)):
+            k.setParent(self)
+            k.clicked.connect(lambda _=False, way=way: self.changed.emit(self.at + way))
+
+    def show_at(self, at, of, text):
+        self.at, self.text = at, text
+        self.back.setEnabled(at > 0)
+        self.next.setEnabled(at < of - 1)
+        self.back.setVisible(of > 1)
+        self.next.setVisible(of > 1)
+        self.setAccessibleName(text)
+        self.update()
+
+    def sizeHint(self):
+        return QSize(288, 36)
+
+    def resizeEvent(self, _):
+        self.back.move(self.width() - 72, 0)
+        self.next.move(self.width() - 36, 0)
+
+    def paintEvent(self, _):
+        with painting(self) as p:
+            write(p, self.text, 8, 0, self.width() - 88, 36, theme.now.ink, even=True)
 
 
 class Select(QComboBox):

@@ -27,6 +27,8 @@ ICONS = {
     "route": '<path d="M8 18.5h6a3.2 3.2 0 0 0 0-6.4h-4a3.2 3.2 0 0 1 0-6.6h6"/><circle cx="6" cy="18.5" r="2"/><circle cx="18" cy="5.5" r="2"/>',
     "shapes": '<path d="M4 4h9v9H4z"/><circle cx="15.5" cy="15.5" r="4.7"/>',
     "open": '<path d="M4 19V5.5h5.5l2 2.5H20v11z"/>',
+    "line": '<path d="M5.5 18.5l13-13"/>', "circle": '<circle cx="12" cy="12" r="7.5"/>', "square": '<path d="M5 5h14v14H5z"/>',
+    "polygon": '<path d="M12 3.8l7.1 4.1v8.2L12 20.2l-7.1-4.1V7.9z"/>',
     "usb": '<path d="M9 3v5M15 3v5M6 8h12v3.5a6 6 0 0 1-12 0zM12 17.5V21"/>',
     "wifi": '<path d="M3.5 9.5a12 12 0 0 1 17 0M6.5 13a7.8 7.8 0 0 1 11 0M9.5 16.3a3.6 3.6 0 0 1 5 0M12 19.4v.2"/>',
     "tune": '<path d="M4 7.5h8M17 7.5h3M4 16.5h3M12 16.5h8"/><circle cx="14.5" cy="7.5" r="2.4"/><circle cx="9.5" cy="16.5" r="2.4"/>',

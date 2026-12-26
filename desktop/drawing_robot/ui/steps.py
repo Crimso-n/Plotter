@@ -1,25 +1,14 @@
 """The four steps: what is in the left column on each, and the player under the sheet."""
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QFontMetricsF, QImage, QPalette, QPixmap
-from PySide6.QtWidgets import QApplication, QPlainTextEdit, QWidget
+from PySide6.QtGui import QFontMetricsF
+from PySide6.QtWidgets import QApplication, QWidget
 
-from ..core.hand import GAP, SIZE
-from ..core.picture import ASSETS, samples
 from ..core.settings import CHOICES
 from ..core.sheet import PAPERS
-from ..core.styles import DETAIL
-from . import theme
-from .controls import (NONE, IconKey, Key, Link, Order, PenDots, PlayKey, Progress, Rail, Readout, Row, Rows, Scroll, Segments, Slider, Stack,
-                       Tabs, Text, Thumbs, Toggle, glue)
+from . import sources, theme
+from .controls import (NONE, Key, Link, Order, PlayKey, Progress, Rail, Readout, Row, Scroll, Segments, Stack, Tabs, Text, Toggle, glue)
 from .theme import box, font, icon, painting, write
 from .work import clock, metres
-
-LOOKS = ASSETS / "looks"
-PICTURES = "Pictures (*.jpg *.jpeg *.png *.webp *.gif *.bmp *.tif *.tiff)"
-STYLES = (("contour", "Contour", "Outlines, filled with lines"), ("line", "Line art", "Follows each drawn line once"),
-          ("notes", "Notes", "For a photo of a written page"), ("pixel", "Pixel", "Squares filled with lines"), ("circles", "Circles", "Dots made of spirals"))
-FONTS = (("cursive", "Cursive", "Joined letters"), ("print", "Print", "Separate letters"))
-
 
 class Note(QWidget):
     """An icon with a title and a sentence; with something to click below them if needed."""
@@ -100,87 +89,23 @@ class Page(QWidget):
 
 # ---------- 1: Image
 
-class Typing(QPlainTextEdit):
-    """A field for a page of text."""
-    bleed = NONE
-
-    def __init__(self, name):
-        super().__init__()
-        self.setAccessibleName(name)
-        self.setFrameShape(QPlainTextEdit.Shape.NoFrame)
-        self.setFont(font(13, 400))
-        self.setTabChangesFocus(True)
-        self.document().setDocumentMargin(0)
-        self.restyle()
-
-    def restyle(self):
-        pal = QPalette(self.palette())
-        for role, colour in ((QPalette.ColorRole.Base, theme.now.surface), (QPalette.ColorRole.Text, theme.now.ink), (QPalette.ColorRole.Highlight, theme.now.blue),
-                             (QPalette.ColorRole.HighlightedText, theme.now.on_blue)):
-            pal.setColor(role, colour)
-        self.setPalette(pal)
-        self.verticalScrollBar().setStyleSheet(theme.sheet(theme.BAR))
-
-
-class Paper(QWidget):
-    """The frame around Typing."""
-    bleed = NONE
-
-    def __init__(self, inner, high):
-        super().__init__()
-        self.inner, self.high = inner, high
-        inner.setParent(self)
-        inner.ring = self
-
-    def sizeHint(self):
-        return QSize(272, self.high)
-
-    def resizeEvent(self, _):
-        self.inner.setGeometry(12, 8, self.width() - 16, self.height() - 16)
-
-    def paintEvent(self, _):
-        with painting(self) as p:
-            box(p, 0, 0, self.width(), self.height(), theme.now.surface, 4, theme.now.edge)
-
-
-def thumb(picture):
-    """A small picture for the samples, sharp on any screen."""
-    im, part = picture.on_paper(62, 44, False)
-    from PIL import Image
-    im = im.resize((248, 176), Image.Resampling.HAMMING, box=part)
-    return QPixmap.fromImage(QImage(im.tobytes(), 248, 176, 744, QImage.Format.Format_RGB888).copy())
-
-
 class ImagePage(Page):
     ask_file = Signal(str, str)             # title of the dialog, kinds of files
-    SOURCES = (("picture", "Picture", "picture"), ("text", "Text", "text"))
+    SOURCES = (("picture", "Picture", "picture"), ("text", "Text", "text"), ("model", "3D", "cube"), ("map", "Map", "route"), ("shapes", "Shapes", "shapes"))
 
     def __init__(self, work):
         super().__init__(work)
         m = self.mid
         m.add(Text("Choose what to draw", "head"))
         self.tabs = m.add(Tabs("What to draw", [(n, i) for _, n, i in self.SOURCES]), 12)
-        self.tabs.changed.connect(lambda i: work.show_source(self.SOURCES[i][0]))
+        self.tabs.changed.connect(self._source)
         self.alert = m.add(Note("warn", fault=True), 24)
         self.alert.hide()
-        # a picture
-        open_it = m.add(Key("Open a picture…", icon="open"), 24)
-        open_it.clicked.connect(self.ask_picture)
-        hint = m.add(Text("Or drop one on the sheet."), 8)
-        label = m.add(Text("Samples", "label"), 24)
-        self.thumbs = m.add(Thumbs("Samples", [(p.name, thumb(p)) for p in samples()]), 8)
-        self.thumbs.changed.connect(self._sample)
-        # text
-        doc = m.add(Key("Open a Word or text file…", icon="open"), 24)
-        doc.clicked.connect(self.ask_text)
-        typed = m.add(Text("Or type it here", "label"), 24)
-        self.typing = Typing("The text to write")
-        paper = m.add(Paper(self.typing, 190), 8)
-        self.typing.textChanged.connect(self._typed)
-        self._late = QTimer(self, singleShot=True, interval=200)
-        self._late.timeout.connect(lambda: work.type(self.typing.toPlainText()))
-        help_ = m.add(Text("Start a line with # for a heading, or with 1. or - for a list."), 8)
-        self.parts = {"picture": (open_it, hint, label, self.thumbs), "text": (doc, typed, paper, help_)}
+        self.choices = {source: part(work, self.ask_file.emit) for source, part in sources.IMAGE.items()}
+        for choice in self.choices.values():
+            choice.put(m)
+            if hasattr(choice, "thumbs"):
+                choice.thumbs.changed.connect(lambda: self.say(""))
         # the paper
         m.add(Text("Paper", "label"), 24)
         self.size = Segments("Paper size", list(PAPERS), pad=6)
@@ -195,19 +120,13 @@ class ImagePage(Page):
         self.next = self.foot.add(Key("Next: Style", "main"))
         self.next.clicked.connect(lambda: self.go.emit(1))
 
-    def ask_picture(self):
-        self.ask_file.emit("Open a picture", PICTURES)
-
-    def ask_text(self):
-        self.ask_file.emit("Open a Word or text file", "Text (*.docx *.txt *.md)")
-
-    def _sample(self, i):
+    def _source(self, i):
         self.say("")
-        self.work.show_sample(i)
+        self.work.show_source(self.SOURCES[i][0])
 
-    def _typed(self):
-        if self.typing.toPlainText() != self.work.text:
-            self._late.start()
+    def ask(self):
+        """Ask for a file of the kind that is on this tab."""
+        self.ask_file.emit(*self.choices[self.work.source].FILES)
 
     def say(self, trouble):
         """Why a file could not be opened, or nothing."""
@@ -218,12 +137,8 @@ class ImagePage(Page):
     def refresh(self):
         w, s = self.work, self.work.settings
         self.tabs.choose([k for k, _, _ in self.SOURCES].index(w.source))
-        for source, parts in self.parts.items():
-            for p in parts:
-                p.setVisible(source == w.source)
-        self.thumbs.choose(w.sample)
-        if w.text != self.typing.toPlainText() and not self._late.isActive():
-            self.typing.setPlainText(w.text)
+        for source, choice in self.choices.items():
+            choice.show(source == w.source)
         self.size.choose(list(PAPERS).index(s.paper))
         self.way.choose(int(s.portrait))
         self.turn.choose(CHOICES["turn"].index(s.turn))
@@ -236,95 +151,24 @@ class ImagePage(Page):
 
 # ---------- 2: Style
 
-class Pager(QWidget):
-    """Which page of a longer text is shown."""
-    bleed = (8, 0, 8, 0)
-    changed = Signal(int)
-
-    def __init__(self):
-        super().__init__()
-        self.at, self.of = 0, 1
-        self.back, self.next = IconKey("back", "Page before"), IconKey("back", "Next page")
-        self.next.icon = "next"
-        for k, way in ((self.back, -1), (self.next, 1)):
-            k.setParent(self)
-            k.clicked.connect(lambda _=False, way=way: self.changed.emit(self.at + way))
-
-    def show_at(self, at, of):
-        self.at, self.of = at, of
-        self.back.setEnabled(at > 0)
-        self.next.setEnabled(at < of - 1)
-        self.setAccessibleName(f"Page {at + 1} of {of}")
-        self.update()
-
-    def sizeHint(self):
-        return QSize(288, 36)
-
-    def resizeEvent(self, _):
-        self.back.move(self.width() - 72, 0)
-        self.next.move(self.width() - 36, 0)
-
-    def paintEvent(self, _):
-        with painting(self) as p:
-            write(p, f"Page {self.at + 1} of {self.of}", 8, 0, 160, 36, theme.now.ink, even=True)
-
-
 class StylePage(Page):
     def __init__(self, work):
         super().__init__(work)
-        m, self.more = self.mid, False
-        self.back = m.add(Link("All styles", "back", False), fit=True)
+        m, self.more, self.source = self.mid, False, ""
+        self.back = m.add(Link("", "back", False), fit=True)
         self.back.clicked.connect(lambda: self._show_more(False))
         self.head = m.add(Text("", "head"), 4)
         self.alert = m.add(Note("warn", fault=True), 16)
-        self.styles = m.add(Rows("Drawing style", [(n, d, LOOKS / f"{k}.png") for k, n, d in STYLES]), 7)
-        self.styles.changed.connect(lambda i: work.set_style(mode=STYLES[i][0]))
-        self.colours = m.add(Segments("Colours", ["All pens", "One pen"]), 19)
-        self.colours.changed.connect(lambda i: work.set_style(colour=not i))
-        self.pen = m.add(PenDots(), 12)
-        self.pen.changed.connect(lambda i: work.set_style(pen=i))
-        self.detail = m.add(Slider("Smallest detail", 0, 1, 1, self._detail), 16)
-        self.detail.changed.connect(work.set_detail)
+        self.choices = {source: part(work) for source, part in sources.STYLE.items()}
+        for choice in self.choices.values():
+            choice.put(m)
         self.options = m.add(Link("More options"), 8, True)
         self.options.clicked.connect(lambda: self._show_more(True))
-        # more options
-        percent = lambda v: f"{v:.0f} %"
-        self.contrast = m.add(Slider("Contrast", 0, 150, 10, percent, 15), 24)
-        self.contrast.changed.connect(lambda v: work.set_style(contrast=v / 100))
-        self.ink = m.add(Slider("Ink", 50, 150, 10, percent, 10), 24)
-        self.ink.changed.connect(lambda v: work.set_style(ink=v / 100))
-        self.outlines_name = m.add(Text("Outlines", "label"), 24)
-        self.outlines = m.add(Segments("Outlines", ["Black", "Coloured"]), 8)
-        self.outlines.changed.connect(lambda i: work.set_style(own_outlines=bool(i)))
-        self.edges = m.add(Toggle("Edge lines", "Also draws faint edges"), 24)
-        self.edges.changed.connect(lambda on: work.set_style(edges=on))
-        # handwriting
-        self.fonts = m.add(Rows("Handwriting", [(n, d, LOOKS / f"{k}.png") for k, n, d in FONTS]), 7)
-        self.fonts.changed.connect(lambda i: work.set_hand(font=FONTS[i][0]))
-        self.size = m.add(Slider("Letter size", *SIZE, 1, lambda v: f"{v:.0f} mm", 12), 19)
-        self.size.changed.connect(lambda v: work.set_hand(size=v))
-        self.gap = m.add(Slider("Line spacing", *GAP, .1, lambda v: f"{v:.1f}×", 16), 16)
-        self.gap.changed.connect(lambda v: work.set_hand(gap=v))
-        self.mess = m.add(Slider("Messiness", 0, 100, 10, percent, 10), 16)
-        self.mess.changed.connect(lambda v: work.set_hand(mess=v / 100))
-        self.ink_pen = m.add(PenDots(), 16)
-        self.ink_pen.changed.connect(lambda i: work.set_style(pen=i))
-        self.pager = m.add(Pager(), 8)
-        self.pager.changed.connect(work.set_page)
-        self.again = m.add(Key("New handwriting"), 24)
-        self.again.clicked.connect(lambda: work.set_hand(seed=work.hand.seed + 1))
-        self.again_help = m.add(Text("Writes the same text a little differently."), 8)
-        self.parts = {
-            "list": (self.styles, self.colours, self.pen, self.detail, self.options),
-            "more": (self.back, self.contrast, self.ink, self.outlines_name, self.outlines, self.edges),
-            "text": (self.fonts, self.size, self.gap, self.mess, self.ink_pen, self.pager, self.again, self.again_help)}
+        for choice in self.choices.values():
+            choice.put(m, True)
         self.time = self.foot.add(Readout())
         self.next = self.foot.add(Key("Next: Preview", "main"), 12)
         self.next.clicked.connect(lambda: self.go.emit(2))
-
-    def _detail(self, v):
-        mm = self.work.settings.sheet().w / max(1, v)
-        return f"{mm:.1f} mm" if mm >= .95 else f"{mm:.2f} mm"
 
     def _show_more(self, on):
         self.more = on
@@ -333,52 +177,23 @@ class StylePage(Page):
         (self.back if on else self.options).setFocus(Qt.FocusReason.OtherFocusReason)
 
     def refresh(self):
-        w, style = self.work, self.work.style
-        text = w.source != "picture"
-        now = "text" if text else "more" if self.more else "list"
-        for name, parts in self.parts.items():
-            for p in parts:
-                p.setVisible(name == now)
-        self.head.setText("Choose the handwriting" if text else next(n for k, n, _ in STYLES if k == style.mode) if self.more else "Choose a style")
-        pens, on = w.settings.rack().pens, w.settings.on
-        pen = w.settings.rack().one(style.pen)
-        if text:
-            self.fonts.choose([k for k, _, _ in FONTS].index(w.hand.font))
-            for slider, v in ((self.size, w.hand.size), (self.gap, w.hand.gap), (self.mess, w.hand.mess * 100)):
-                slider.set(v)
-            self.ink_pen.show_pens(pens, on, pen)
-            self.pager.show_at(w.page, w.pages)
-            self.pager.setVisible(w.pages > 1)
-        else:
-            alone = style.mode in ("line", "notes")         # these two always use one pen
-            self.styles.choose([k for k, _, _ in STYLES].index(style.mode))
-            self.colours.choose(int(not style.colour))
-            self.pen.show_pens(pens, on, pen)
-            low, high, _ = DETAIL[style.scale()]
-            step = max(1, (high - low) // 36)
-            self.detail.range(low, high, step, 9)
-            self.detail.set(w.detail[style.scale()])
-            self.contrast.set(style.contrast * 100)
-            self.ink.set(style.ink * 100)
-            self.outlines.choose(int(style.own_outlines))
-            self.edges.set(style.edges)
-            areas = style.mode == "contour" and style.colour
-            if self.more:
-                for p in (self.outlines_name, self.outlines, self.edges):
-                    p.setVisible(areas)
-                self.ink.setVisible(style.colour and not alone)
-            else:
-                self.colours.setVisible(not alone)
-                self.pen.setVisible(alone or not style.colour)
+        source, choice = self.work.source, self.choices[self.work.source]
+        if source != self.source:
+            self.source, self.more = source, False
+        for c in self.choices.values():
+            c.show(c is choice, self.more)
+        self.back.setText(choice.BACK)
+        self.back.setVisible(self.more)
+        self.options.setVisible(choice.further and not self.more)
+        self.head.setText(choice.name() if self.more else choice.HEAD)
         self.show_drawing()
         self.mid.place()
 
     def show_drawing(self):
         """What there is to say about the finished drawing."""
         w = self.work
-        trouble = w.trouble or ("" if w.busy or w.usable or not w.something else
-                                "There’s nothing to draw. " + ("Write something on the Image step." if w.source == "text" else
-                                                              "The picture is blank or very faint: try more contrast or another style."))
+        trouble = w.trouble or ("" if w.busy or w.gripped or w.usable or not w.something else
+                                f"There’s nothing to draw. {self.choices[w.source].NOTHING}")
         self.alert.say("warn", "", trouble, True)
         self.alert.setVisible(bool(trouble))
         read_time(self.time, w)

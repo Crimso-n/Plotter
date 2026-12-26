@@ -10,6 +10,7 @@ from PySide6.QtCore import QMimeData, QPoint, QPointF, QRect, Qt, QUrl
 from PySide6.QtGui import QAccessible, QDropEvent, QFontMetrics, QFontMetricsF
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QComboBox, QLabel, QLineEdit, QScrollArea, QSlider
+from test_sources import binary_stl, cube, route_files
 
 from drawing_robot.core.settings import Settings
 from drawing_robot.link import usb
@@ -132,8 +133,9 @@ def flaws(w):
     return out
 
 
+@pytest.mark.parametrize("goes, screens", [(lambda w, look: tour.tour(w, look, detail=60), 24), (tour.others, 13)])
 @pytest.mark.parametrize("size", [(880, 520), (1100, 700), (1280, 800), (1920, 1040)])
-def test_every_screen_at_every_size(size):
+def test_every_screen_at_every_size(size, goes, screens):
     w, found, stops = tour.start(size=size), {}, []
 
     def look(name):
@@ -144,9 +146,29 @@ def test_every_screen_at_every_size(size):
             theme.use("dark")
             assert not w.grab().isNull()
             theme.use("light")
-    tour.tour(w, look, detail=60)
+    goes(w, look)
     w.close()
-    assert found == {} and len(stops) == 24
+    assert found == {} and len(stops) == screens
+
+
+def test_each_step_starts_at_its_top():
+    """Also after a part that had the focus went away: Qt would scroll to the next one."""
+    w = tour.start(size=(880, 520))
+    w.image.choices["picture"].thumbs.options[0].click()
+    assert tour.wait(tour.finished(w.work))
+    bar = w.style_.scroll.verticalScrollBar()
+    w.go(1)
+    w.style_.options.setFocus()
+    w.go(2)
+    w.go(1)
+    assert bar.value() == 0 < bar.maximum()
+    bar.setValue(60)
+    w.go(0)
+    w.image.tabs.options[2].click()
+    w.image.choices["model"].thumbs.options[0].click()
+    w.go(1)
+    assert bar.value() == 0
+    w.close()
 
 
 # ----- pictures
@@ -156,14 +178,15 @@ def test_open_a_picture_with_special_letters(win):
     assert win.at == 0 and win.work.title == "š č ž" and g.strokes > 10
     win.go(1)
     mode = win.work.style.mode
-    QTest.mouseClick(win.style_.styles.options[3], Qt.MouseButton.LeftButton)
+    QTest.mouseClick(win.style_.choices["picture"].styles.options[3], Qt.MouseButton.LeftButton)
     assert win.work.style.mode == "pixel" != mode and win.work.busy
     assert tour.wait(tour.finished(win.work)) and win.work.drawing.program is not g
     assert win.style_.next.isEnabled()
 
 
 @pytest.mark.parametrize("name, data", [("not a picture.png", b"hello"), ("empty.jpg", b""), ("old.doc", b"\xd0\xcf\x11\xe0"), ("nothing.txt", b""),
-                                        ("broken.docx", b"PK\x03\x04nonsense")])
+                                        ("broken.docx", b"PK\x03\x04nonsense"), ("part.stl", b"nothing"), ("run.gpx", b"<gpx></gpx>"),
+                                        ("run.fit", b"\x0e\x10\xd9\x07\x00\x00\x00\x00.FIT")])
 def test_a_file_that_cannot_be_opened_is_explained(win, name, data):
     g = drawn(win)
     Path(name).write_bytes(data)
@@ -171,7 +194,7 @@ def test_a_file_that_cannot_be_opened_is_explained(win, name, data):
     tour.wait(most=.02)
     assert win.image.alert.isVisible() and len(win.image.alert.text.text()) > 15
     assert win.work.drawing.program is g                    # what was there stays
-    win.image.thumbs.options[0].click()
+    win.image.choices["picture"].thumbs.options[0].click()
     assert not win.image.alert.isVisible()
 
 
@@ -196,12 +219,11 @@ def test_drop_a_file(win):
 def test_changes_go_into_the_drawing(win):
     g = drawn(win)
     win.go(1)
-    for change in (lambda: win.style_.colours.options[1].click(), lambda: win.style_.detail.rail.setValue(5), lambda: win.style_.options.click(),
-                   lambda: win.style_.contrast.rail.setValue(4)):
+    c = win.style_.choices["picture"]
+    for change in (c.colours.options[1].click, lambda: c.detail.rail.setValue(5), lambda: c.bound["contrast"].rail.setValue(4)):
         old = win.work.drawing.program
         change()
-        assert tour.wait(tour.finished(win.work))
-        assert win.work.drawing.program is not old or change is not None
+        assert tour.wait(tour.finished(win.work)) and win.work.drawing.program is not old
     assert win.work.drawing.program.lines != g.lines
     win.go(0)
     win.image.size.options[2].click()                       # A5
@@ -239,16 +261,253 @@ def test_play(win):
 def test_text_with_several_pages(win):
     win.image.tabs.options[1].click()
     assert not win.image.next.isEnabled()
-    win.image.typing.setPlainText("\n".join(f"Line {i} of a long letter" for i in range(60)))
+    win.image.choices["text"].typing.setPlainText("\n".join(f"Line {i} of a long letter" for i in range(60)))
     assert tour.wait(tour.finished(win.work)) and win.work.pages > 1
     win.go(1)
-    assert win.style_.pager.isVisible()
+    assert win.style_.choices["text"].pager.isVisible()
     first = win.work.drawing.program
-    win.style_.pager.next.click()
+    win.style_.choices["text"].pager.next.click()
     assert tour.wait(tour.finished(win.work)) and win.work.page == 1 and win.work.drawing.program is not first
     win.go(0)
-    win.image.typing.setPlainText("Short")
+    win.image.choices["text"].typing.setPlainText("Short")
     assert tour.wait(lambda: win.work.text == "Short" and tour.finished(win.work)()) and win.work.pages == 1 and win.work.page == 0
+
+
+# ----- 3D models, maps and shapes
+
+def on_sheet(w, x, y):
+    """Where a place on the upright sheet, in mm, is in the part of the window that shows it."""
+    v, sheet = w.sheet, w.work.settings.sheet()
+    return (v.paper().topLeft() + QPointF(*sheet.to_bed((x, y))) * (v.paper().width() / sheet.bed_w)).toPoint()
+
+
+def pull(w, a, b, while_held=lambda: None):
+    """Takes hold of something on the sheet and drags it."""
+    QTest.mousePress(w.sheet, Qt.MouseButton.LeftButton, pos=on_sheet(w, *a))
+    for k in (.3, .7, 1):
+        QTest.mouseMove(w.sheet, on_sheet(w, a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k))
+    while_held()
+    QTest.mouseRelease(w.sheet, Qt.MouseButton.LeftButton, pos=on_sheet(w, *b))
+
+
+def typed(number, text):
+    number.setFocus()
+    number.selectAll()
+    QTest.keyClicks(number, text)
+    QTest.keyClick(number, K.Key_Return)
+
+
+def test_open_a_model(win):
+    w = win.work
+    Path("kocka č.stl").write_bytes(binary_stl(cube()))
+    win.open(str(Path("kocka č.stl").resolve()))
+    assert w.source == "model" and w.title == "kocka č" and win.image.tabs.at == 2 and win.image.next.isEnabled()
+    assert tour.wait(tour.finished(w)) and w.drawing.program.strokes > 3
+    assert tour.wait(lambda: w.shaded) and win.sheet.picture is w.shaded and win.sheet.drawing is None      # here the model itself
+    win.go(1)
+    assert win.sheet.drawing is w.drawing
+
+
+@pytest.mark.parametrize("portrait", [False, True])
+def test_turn_a_model(win, portrait):
+    w = win.work
+    w.set(portrait=portrait)
+    win.image.tabs.options[2].click()
+    assert not win.image.next.isEnabled() and "3D model" in win.sheet.drop[0]
+    win.image.choices["model"].thumbs.options[1].click()
+    assert tour.wait(tour.finished(w))
+    for step in (0, 1):
+        win.go(step)
+        turn, g = w.turn, w.drawing.program
+
+        def held():
+            assert w.turn != turn and win.sheet.drawing is None and win.sheet.picture is w.shaded
+            assert tour.wait(lambda: w.shaded.image.width < 400)            # quick pictures while it turns
+            assert w.drawing.program is g and not w.busy
+        pull(win, (100, 100), (140, 110), held)
+        assert w.turn == pytest.approx((turn[0] + 7, turn[1], turn[2] + 28), abs=1.6) and all(v == round(v) for v in w.turn)
+        assert win.sheet.drawing is None                                    # until its lines are there
+        assert tour.wait(tour.finished(w)) and w.drawing.program is not g
+        assert win.sheet.drawing is (w.drawing if step else None)
+        assert tour.wait(lambda: w.shaded.image.width > 400)
+    win.style_.options.click()
+    c = win.style_.choices["model"]
+    c.turns[2].rail.setValue(180)                                           # 0°
+    assert w.turn[2] == 0
+    c.straight.click()
+    assert w.turn == w.model.turn
+
+
+def test_styles_of_a_model(win):
+    w = win.work
+    win.image.tabs.options[2].click()
+    win.image.choices["model"].thumbs.options[1].click()
+    assert tour.wait(tour.finished(w))
+    win.go(1)
+    c, there = win.style_.choices["model"], lambda: {k for k, p in c.bound.items() if p.isVisible()}
+    assert there() == {"layers", "pen"} and win.style_.head.text() == "Choose a style"
+    c.bound["layers"].rail.setValue(6)
+    c.through.click()
+    assert there() == {"layers", "pen", "back"} and w.solid.layers == 10 and w.solid.see_through
+    c.bound["back"].options[0].click()
+    assert tour.wait(tour.finished(w)) and set(w.drawing.program.slot.tolist()) >= {0, 3}
+    c.bound["pen"].options[0].click()                                       # the same pen for both
+    assert tour.wait(tour.finished(w)) and 3 not in w.drawing.program.slot
+    c.looks.options[2].click()
+    assert there() == {"spacing", "lift", "pen"} and not c.through.isVisible()
+    assert tour.wait(tour.finished(w)) and w.usable
+    win.go(0)
+    win.image.tabs.options[0].click()
+    win.image.choices["picture"].thumbs.options[0].click()
+    win.go(1)
+    assert not c.looks.isVisible() and win.style_.choices["picture"].styles.isVisible()
+
+
+def test_open_a_route_and_a_picture_as_its_terrain(win):
+    w, c = win.work, win.image.choices["map"]
+    Path("way.gpx").write_text(route_files()["way.gpx"], "utf8")
+    win.open(str(Path("way.gpx").resolve()))
+    assert w.source == "map" and w.title == "way" and win.image.tabs.at == 3
+    assert "worked out from the heights" in words(win)
+    assert tour.wait(tour.finished(w)) and win.sheet.drawing is w.drawing   # a map has nothing else to show
+    g = w.drawing.program
+    win.go(1)
+    s = win.style_.choices["map"]
+    assert s.bound["step"].value == w.step > 0 and not s.bound["tilt"].isVisible()
+    s.views.options[1].click()
+    s.bound["step"].rail.setValue(39)
+    assert s.bound["tilt"].isVisible() and w.terrain.step == 40 and tour.wait(tour.finished(w)) and w.drawing.program is not g
+    win.go(0)
+    win.open(photo("hills.png"))                            # on this tab a picture is its terrain
+    assert w.source == "map" and w.map.picture and len(w.map.route) and "bright is high" in words(win)
+    Path("again.gpx").write_text(route_files()["way.gpx"], "utf8")
+    win.open(str(Path("again.gpx").resolve()))
+    assert w.map.picture and w.title == "again" and w.terrain.step == 0     # it stays with another route
+    assert c.terrain.text() == "Leave out the picture"
+    c.terrain.click()
+    assert not w.map.picture and c.terrain.text() == "Use a picture for the hills…"
+    c.thumbs.options[1].click()
+    assert tour.wait(tour.finished(w)) and w.title == "Mountain" and w.step == 10
+
+
+def test_a_map_from_a_picture_alone(win):
+    w, c, s = win.work, win.image.choices["map"], win.style_.choices["map"]
+    win.image.tabs.options[3].click()
+    assert "route" in win.sheet.drop[0] and not win.image.next.isEnabled()
+    win.open(photo("hills.png"))
+    assert w.source == "map" and w.title == "hills" and tour.wait(tour.finished(w)) and w.usable
+    win.go(1)
+    assert s.bound["pen"].isVisible() and not s.bound["route_pen"].isVisible() and not win.style_.options.isVisible()
+    win.go(0)
+    c.terrain.click()
+    assert w.map is None and not win.image.next.isEnabled()
+
+
+def test_a_route_without_heights(win):
+    from test_sources import GPX
+    Path("flat.gpx").write_text(GPX.format("".join(f'<trkpt lat="46.{i}" lon="14.{i * i}"/>' for i in range(1, 9))), "utf8")
+    win.open(str(Path("flat.gpx").resolve()))
+    assert "no heights" in words(win) and tour.wait(tour.finished(win.work))
+    win.go(1)
+    s = win.style_.choices["map"]
+    assert {k for k, p in s.bound.items() if p.isVisible()} == {"route_pen"} and not s.views.isVisible()
+
+
+def test_shapes(win):
+    w, c = win.work, win.image.choices["shapes"]
+    win.image.tabs.options[4].click()
+    assert len(w.shapes) == 1 and win.sheet.shapes == w.shapes and tour.wait(tour.finished(w)) and w.title == "shapes"     # something to begin with
+    c.tiles[1].click()
+    assert [s.kind for s in w.shapes] == ["square", "circle"] and w.shape.kind == "circle" and win.sheet.ring == 1 and c.pager.text == "Circle, 2 of 2"
+    assert not c.bound["sides"].isVisible()
+    c.bound["size"].rail.setValue(38)
+    assert w.shape.size == 40 and w.shape.x == 210
+    pull(win, (210, 128.5), (110, 70))
+    assert (w.shape.x, w.shape.y) == pytest.approx((110, 90), abs=1) and not w.gripped
+    assert (c.left.value(), c.front.value()) == (w.shape.x, 297 - w.shape.y)
+    typed(c.left, "100")
+    typed(c.front, "50")
+    assert (w.shape.x, w.shape.y) == (100, 247)
+    pull(win, (120, 247), (-500, 247))                      # its middle stays on the sheet
+    assert w.shape.x == 0
+    c.double.click()
+    assert len(w.shapes) == 3 and (w.shape.x, w.shape.y) == (4, 251) and w.chosen == 2
+    c.delete.click()
+    assert len(w.shapes) == 2 and w.chosen == 1
+    c.pager.back.click()
+    assert w.shape.kind == "square" and win.sheet.ring == 0
+    QTest.mouseClick(win.sheet, Qt.MouseButton.LeftButton, pos=on_sheet(win, 0, 267))
+    assert w.shape.kind == "circle"
+    assert tour.wait(tour.finished(w))
+    c.delete.click()
+    c.delete.click()
+    assert w.shapes == [] and not win.image.next.isEnabled() and not c.delete.isVisible() and "Add a shape" in win.sheet.drop[1]
+    c.tiles[3].click()
+    assert c.bound["sides"].isVisible() and w.shape.kind == "polygon"
+
+
+def test_colours_and_copies_of_shapes(win):
+    w = win.work
+    win.image.tabs.options[4].click()
+    win.image.choices["shapes"].tiles[2].click()
+    win.image.choices["shapes"].pager.back.click()
+    win.image.choices["shapes"].delete.click()
+    assert tour.wait(tour.finished(w))
+    win.go(1)
+    c, there = win.style_.choices["shapes"], lambda: {k for k, p in c.bound.items() if p.isVisible()}
+    assert there() == {"pen", "width", "copies"} and c.bound["pen"].at == 3 and win.style_.head.text() == "Colour and copies"
+    c.bound["copies"].rail.setValue(5)
+    assert there() == {"pen", "width", "copies", "dx", "dy", "dturn", "dsize"} and w.shape.copies == 6
+    rail, g = c.bound["dx"].rail, w.drawing.program
+    QTest.mousePress(rail, Qt.MouseButton.LeftButton, pos=QPoint(rail.width() // 2 + 40, 12))
+    assert w.gripped and win.sheet.drawing is None and w.shape.dx > 10      # the shapes themselves while the rail is held
+    QTest.mouseRelease(rail, Qt.MouseButton.LeftButton, pos=QPoint(rail.width() // 2 + 40, 12))
+    assert tour.wait(tour.finished(w)) and w.drawing.program is not g and win.sheet.drawing is w.drawing
+    c.bound["pen"].options[0].click()
+    assert w.shape.colour == (100, 0, 0, 0)
+    win.style_.options.click()
+    c.mix[1].rail.setValue(50)
+    assert w.shape.colour == (100, 50, 0, 0)
+    c.drift[1].rail.setValue(40)
+    assert w.shape.dcolour == (0, 20, 0, 0)
+    win.style_.back.click()
+    assert c.bound["pen"].at == -1                                   # more than one pen
+    assert tour.wait(tour.finished(w)) and {0, 1} <= set(w.drawing.program.slot.tolist())
+    y = w.shape.dy
+    c.bound["dy"].rail.setValue(c.bound["dy"].rail.maximum())
+    assert w.shape.dy < y                                   # up on the sheet is less from its top
+
+
+def test_shapes_go_along_to_other_paper(win):
+    w = win.work
+    win.image.tabs.options[4].click()
+    win.image.size.options[2].click()                       # A5
+    assert (w.shape.x, w.shape.y) == (105, 74) and w.shape.size == pytest.approx(59 * 148 / 297)
+    w.reset()
+    assert (w.shape.x, w.shape.y) == (210, 148.5) and w.shape.size == pytest.approx(59)
+
+
+def test_shapes_are_kept(tmp_path):
+    path = tmp_path / "settings.json"
+    tour.start().close()
+    w = Window(Work(path))
+    w.show()
+    w.image.tabs.options[4].click()
+    w.image.choices["shapes"].tiles[1].click()
+    assert tour.wait(lambda: len(Settings.load(path).shapes or []) == 2, 5)         # soon after the last change
+    w.image.choices["shapes"].delete.click()
+    w.close()
+    assert Work(path).settings.shapes == w.work.shapes and len(w.work.shapes) == 1
+
+
+def test_the_key_for_opening_asks_for_what_the_tab_shows(win, monkeypatch):
+    asked = []
+    monkeypatch.setattr(window.QFileDialog, "getOpenFileName", lambda parent, title, folder, kinds: asked.append((title, folder, kinds)) or ("", ""))
+    for i in range(5):
+        win.image.tabs.options[i].click()
+        win._open_key()
+    assert [a[0] for a in asked] == ["Open a picture", "Open a Word or text file", "Open a 3D model", "Open a route", "Open a picture"]
+    assert all(a[1] for a in asked) and "*.stl" in asked[2][2] and "*.gpx" in asked[3][2]
 
 
 # ----- plotting
@@ -396,7 +655,7 @@ def test_wifi_finds_the_plotter_drawing(win, same):
         assert "Plotting" in words(win) and win.plot.time.accessibleName().endswith(" %" if same else "is done")
         assert (win.sheet.time is not None) == same         # another drawing: where its pen is can't be known
         esp.ask(processed=size, stream="no stream")
-        assert tour.wait(lambda: win.work.job.state == "done", 10) and "finished" in words(win)
+        assert tour.wait(lambda: "finished" in words(win), 10) and win.work.job.state == "done"
     finally:
         esp.close()
 

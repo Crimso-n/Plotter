@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QWidget
 
 from .. import __version__
 from ..core.pens import PEN_TYPES, STRENGTH, WIDTH, Pen
-from ..core.settings import CHOICES, RANGES, Settings
+from ..core.settings import CHOICES, RANGES
 from ..link import usb, wifi
 from ..link.job import Problem
 from . import theme
@@ -495,11 +495,8 @@ class SettingsView(Over):
         q.open()
 
     def _do_reset(self):
-        old, new = self.work.settings, Settings()
-        new.library, new.slots, new.on = old.library, old.slots, old.on
-        self.work.settings = new
-        self.work.set()
-        theme.use(new.theme)
+        self.work.reset()
+        theme.use(self.work.settings.theme)
         self.close_it()
 
 

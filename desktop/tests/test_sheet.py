@@ -5,13 +5,15 @@ import time
 import numpy as np
 import pytest
 import tour
-from PySide6.QtCore import QPointF
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QColor, QImage
+from PySide6.QtTest import QTest
 
 from drawing_robot.core.lines import EMPTY, Lines
 from drawing_robot.core.picture import samples
 from drawing_robot.core.program import DOWN, make_program
 from drawing_robot.core.settings import Settings
+from drawing_robot.core.shapes import Shape, trace_shapes
 from drawing_robot.core.styles import Style, trace
 from drawing_robot.ui.sheet_view import Drawing, Ink, SheetView, looks
 from drawing_robot.ui.worker import Tracer
@@ -127,6 +129,121 @@ def test_zoom_keeps_the_point_under_the_mouse(sheet):
     assert sheet.zoom == 1
 
 
+# ----- shapes and what the mouse does with them
+
+LYING = [{}, {"paper": "A4"}, {"paper": "A4", "portrait": True}, {"paper": "A5", "portrait": True, "turn": "ccw"}, {"paper": "A4", "y_switch": "back"}]
+
+
+@pytest.mark.parametrize("setup", LYING)
+def test_shapes_lie_where_their_lines_will_be(sheet, setup):
+    s = Settings(**setup)
+    w, h = s.sheet().w, s.sheet().h
+    shapes = [Shape("line", w * .3, h * .2, w * .3, 20, 3), Shape("circle", w * .7, h * .3, w * .2, width=3, colour=(100, 0, 0, 0)),
+              Shape("square", w * .98, h * .9, w * .3, 10, 3, copies=2, dx=-w * .4)]              # the first one goes past the edge
+    sheet.show_settings(s)
+    dark = lambda: pixels(sheet.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)).min(2)[tuple(
+        slice(int(a) + 3, int(b) - 3) for a, b in ((sheet.frame.top(), sheet.frame.bottom()), (sheet.frame.left(), sheet.frame.right())))] < 120
+    sheet.show_drawing(Drawing(make_program(trace_shapes(shapes, s.rack()), s), s))
+    lines = dark()
+    sheet.show_picture(None, False)
+    sheet.hold(shapes)
+    themselves = dark()
+    assert lines.sum() > 500 and (lines & themselves).sum() > .9 * max(lines.sum(), themselves.sum())
+
+
+def test_a_shape_has_the_colour_its_pens_make(sheet):
+    f, s = sheet.frame, Settings()
+    sheet.show_settings(s)
+    for colour_, look in (((100, 0, 100, 0), lambda c: c.green() > c.red() + 40 and c.green() > c.blue() + 40), ((0, 50, 0, 0), lambda c: c.red() > 200 > c.green() > 100),
+                          ((0, 0, 0, 100), lambda c: c.lightness() < 80), ((0, 0, 0, 0), lambda c: c.lightness() == 255)):
+        sheet.hold([Shape("line", 210, 148.5, 100, width=20, colour=colour_)])
+        assert look(colour(sheet, f.center().x(), f.center().y())), colour_
+    sheet.hold([Shape("circle", 210, 148.5, 100)], 0)
+    c = colour(sheet, f.center().x(), f.center().y())       # the dot in the middle of the chosen one
+    assert c.blue() > c.red() + 100
+
+
+def heard(sheet):
+    """Everything the sheet says while the mouse is at work."""
+    got = []
+    for name in ("picked", "held", "moved", "turned"):
+        getattr(sheet, name).connect(lambda *a, name=name: got.append((name, *a)))
+    return got
+
+
+def drag(sheet, a, b, let_go=True):
+    QTest.mousePress(sheet, Qt.MouseButton.LeftButton, pos=a.toPoint())
+    for k in (.3, .7, 1):
+        QTest.mouseMove(sheet, (a + (b - a) * k).toPoint())
+    if let_go:
+        QTest.mouseRelease(sheet, Qt.MouseButton.LeftButton, pos=b.toPoint())
+
+
+@pytest.mark.parametrize("setup", LYING)
+def test_a_shape_is_dragged(sheet, setup):
+    s = Settings(**setup)
+    sheet.show_settings(s)
+    h, paper = s.sheet(), sheet.paper()
+    m = paper.width() / h.bed_w
+    at = lambda x, y: paper.topLeft() + QPointF(*h.to_bed((x, y))) * m
+    sheet.hold([Shape("square", 30, 30, 20), Shape("circle", 100, 90, 40), Shape("line", 100, 20, 10, copies=4, dx=15)], 0)
+    got = heard(sheet)
+    drag(sheet, at(100, 110), at(112, 104))                 # taken by its line, not by its middle
+    assert got[:2] == [("picked", 1), ("held", True)] and got[-1] == ("held", False)
+    assert got[-2][0] == "moved" and got[-2][1:] == pytest.approx((112, 84), abs=1) and all(v == round(v) for v in got[-2][1:])
+    got.clear()
+    drag(sheet, at(130, 20), at(130, 30))                   # one of its copies: the first one moves as far
+    assert got[0] == ("picked", 2) and got[-2][1:] == pytest.approx((100, 30), abs=1)
+    got.clear()
+    QTest.mouseClick(sheet, Qt.MouseButton.LeftButton, pos=at(30, 40).toPoint())
+    assert got == [("picked", 0)]                           # only chosen, not moved
+    got.clear()
+    drag(sheet, at(60, 60), at(70, 60))
+    assert got == [] and sheet.pan == (0, 0)
+    sheet.zoom_to(2, at(60, 60))
+    before = sheet.pan
+    drag(sheet, at(60, 60), at(90, 60))                     # beside the shapes the enlarged sheet moves
+    assert got == [] and sheet.pan != before
+
+
+@pytest.mark.parametrize("setup", LYING)
+def test_a_model_is_turned_by_dragging(sheet, setup):
+    s = Settings(**setup)
+    sheet.show_settings(s)
+    sheet.hold([], turns=True)
+    got, h, paper = heard(sheet), s.sheet(), sheet.paper()
+    m = paper.width() / h.bed_w
+    a, b = (paper.topLeft() + QPointF(*h.to_bed(p)) * m for p in ((50, 60), (90, 80)))
+    drag(sheet, a, b)
+    assert got[0] == ("held", True) and got[-1] == ("held", False)
+    assert np.sum([g[1:] for g in got[1:-1]], axis=0) == pytest.approx((40, 20), abs=1)
+    got.clear()
+    sheet.zoom_to(3)
+    before = sheet.pan
+    drag(sheet, a, b)
+    assert got == [] and sheet.pan != before                # enlarged, it is the sheet that moves
+
+
+def test_the_cursor_says_what_can_be_dragged(sheet):
+    def over(x, y):
+        QTest.mouseMove(sheet, (sheet.paper().topLeft() + QPointF(x, y) * sheet.scale()[1] / sheet.zoom).toPoint())
+        return sheet.cursor().shape()
+    C = Qt.CursorShape
+    assert over(100, 100) == C.ArrowCursor
+    sheet.hold([Shape("circle", 100, 100, 40)], 0)
+    assert over(100, 120) == C.SizeAllCursor and over(200, 200) == C.ArrowCursor
+    sheet.hold([], turns=True)
+    assert over(100, 100) == C.OpenHandCursor
+    QTest.mousePress(sheet, Qt.MouseButton.LeftButton, pos=sheet.frame.center().toPoint())
+    assert sheet.cursor().shape() == C.ClosedHandCursor
+    QTest.mouseRelease(sheet, Qt.MouseButton.LeftButton, pos=sheet.frame.center().toPoint())
+    assert sheet.cursor().shape() == C.OpenHandCursor
+    sheet.hold([])
+    assert over(100, 100) == C.ArrowCursor
+    sheet.zoom_to(2)
+    assert over(100, 100) == C.OpenHandCursor
+
+
 # ----- ink
 
 @pytest.mark.parametrize("m", [.93, 1.7, 2.5, 3.4, 7, 14])
@@ -230,6 +347,28 @@ def test_only_the_newest_wish_counts():
     assert tour.wait(lambda: got, 3)
     tour.wait(most=.1)
     assert got == ["new 4"] and not t.busy
+
+
+def test_a_patient_one_ends_what_it_began():
+    """While a model is being turned, every picture that is ready is shown."""
+    tour.start().close()
+    t, got, started = Tracer(patient=True), [], threading.Event()
+    t.ready.connect(got.append)
+
+    def slow(check):
+        started.set()
+        time.sleep(.1)
+        check()
+        return "first"
+    t.ask(slow)
+    assert started.wait(2)
+    for i in range(5):
+        t.ask(lambda check, i=i: f"new {i}")
+    assert tour.wait(lambda: len(got) > 1, 3) and got == ["first", "new 4"] and not t.busy
+    t.ask(lambda check: time.sleep(.05) or "dropped")
+    t.drop()
+    tour.wait(most=.15)
+    assert got == ["first", "new 4"] and not t.busy
 
 
 def test_a_failure_is_told_and_the_next_wish_works():

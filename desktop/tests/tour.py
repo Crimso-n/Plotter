@@ -84,7 +84,7 @@ def tour(w, shot, sample=3, detail=None):
     shot("Start")
     if detail:
         work.detail[1] = detail
-    w.image.thumbs.options[sample].click()
+    w.image.choices["picture"].thumbs.options[sample].click()
     assert wait(finished(work))
     shot("Main")
     w.image.way.options[1].click()
@@ -143,11 +143,61 @@ def tour(w, shot, sample=3, detail=None):
     w.image.tabs.options[1].click()
     wait(most=.02)
     shot("TextEmpty")
-    w.image.typing.setPlainText(TEXT)
+    w.image.choices["text"].typing.setPlainText(TEXT)
     assert wait(lambda: work.text and finished(work)())
     shot("Text")
     w.image.next.click()
     shot("Handwriting")
+
+
+def others(w, shot):
+    """The same for 3D models, maps and shapes."""
+    work, choose, how = w.work, w.image.choices, w.style_.choices
+
+    def tab(i):
+        w.go(0)
+        w.image.tabs.options[i].click()
+        wait(most=.02)
+
+    def ready():
+        assert wait(finished(work)) and wait(lambda: work.source != "model" or work.shaded and not work.shader.busy)
+    tab(2)
+    shot("ModelEmpty")
+    choose["model"].thumbs.options[1].click()
+    ready()
+    shot("Model")
+    w.image.next.click()
+    how["model"].through.click()
+    ready()
+    shot("ModelStyle")
+    w.style_.options.click()
+    shot("ModelMore")
+    w.style_.back.click()
+    how["model"].looks.options[1].click()
+    ready()
+    shot("Relief")
+    tab(3)
+    shot("MapEmpty")
+    choose["map"].thumbs.options[0].click()
+    ready()
+    shot("Map")
+    w.image.next.click()
+    how["map"].views.options[1].click()
+    ready()
+    shot("MapStyle")
+    w.style_.options.click()
+    shot("MapMore")
+    tab(4)
+    ready()
+    shot("Shapes")
+    choose["shapes"].tiles[3].click()
+    work.set_shape(x=110, y=90, size=60, copies=9, dx=8, dy=4, dturn=6, colour=(100, 0, 30, 0), dcolour=(-8, 8, 0, 0))
+    ready()
+    shot("ShapesTwo")
+    w.image.next.click()
+    shot("ShapesStyle")
+    w.style_.options.click()
+    shot("ShapesMore")
 
 
 if __name__ == "__main__":
@@ -161,4 +211,5 @@ if __name__ == "__main__":
             QApplication.processEvents()
             window.grab().save(str(folder / f"{name}-{size}-{look}.png"))
     tour(window, picture)
+    others(window, picture)
     print("done", size, look)

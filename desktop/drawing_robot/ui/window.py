@@ -8,6 +8,8 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QWidget
 
 from ..core.documents import DocumentError
+from ..core.maps import MapError
+from ..core.models import ModelError
 from ..core.picture import PictureError
 from ..link import usb
 from . import theme
@@ -20,7 +22,9 @@ from .theme import painting, write
 
 COLUMN = 320
 SMALLEST = 880, 520
-ANY_FILE = "or a Word file"
+TURN = .7                                   # degrees a model turns for each mm it is dragged
+EMPTY = {"picture": ("Drop a picture here", "or a Word file, a 3D model or a GPX route"), "text": ("Drop a Word file here", "or type on the left"),
+         "model": ("Drop a 3D model here", "STL or OBJ"), "map": ("Drop a route here", "GPX, KML or TCX"), "shapes": ("Nothing here yet", "Add a shape on the left")}
 
 ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#141516"/>
 <path d="M2.5 11.5L6 5.5l2.5 4L11 6" fill="none" stroke="#fbfbf8" stroke-width="1.6"/><circle cx="12" cy="4.7" r="2" fill="#1f35ff"/></svg>"""
@@ -63,10 +67,15 @@ class Window(QWidget):
         self.setWindowTitle("Drawing Robot")
         self.setMinimumSize(*SMALLEST)
         self.setAcceptDrops(True)
-        self.folders = {"Pictures": QStandardPaths.StandardLocation.PicturesLocation, "Text": QStandardPaths.StandardLocation.DocumentsLocation}
+        place = QStandardPaths.StandardLocation
+        self.folders = {"Pictures": place.PicturesLocation, "Text": place.DocumentsLocation, "3D models": place.DownloadLocation, "Routes": place.DownloadLocation}
 
         self.sheet = SheetView()
         self.sheet.slot_clicked.connect(self._slot)
+        self.sheet.held.connect(work.grip)
+        self.sheet.picked.connect(work.choose_shape)
+        self.sheet.moved.connect(lambda x, y: work.set_shape(x=x, y=y))
+        self.sheet.turned.connect(lambda x, y: work.turn_to((work.turn[0] + TURN * y, work.turn[1], work.turn[2] + TURN * x)))
         self.less, self.percent, self.more = IconKey("minus", "Zoom out"), Percent(), IconKey("plus", "Zoom in")
         self.whole = Link("Fit", "fit", False)
         self.whole.setToolTip("Show the whole sheet")
@@ -101,6 +110,7 @@ class Window(QWidget):
         self.plot.new.connect(self._new)
         work.changed.connect(self._changed)
         work.traced.connect(self._changed)
+        work.seen.connect(self._show_sheet)
         work.told.connect(self._told)
 
         self.beat = QTimer(self, timerType=Qt.TimerType.PreciseTimer)
@@ -194,13 +204,16 @@ class Window(QWidget):
     def go(self, i):
         if self.work.running and i != 3 or i > self.furthest and not self.work.running:
             return
+        self.sheet.let_go()
+        self.work.grip(False)
         old, self.at = self.pages[self.at], i
         page = self.pages[i]
+        self.setFocus()                                     # so nothing that hides hands the focus on
         if old is not page:
             self.player.play(False)
             for w in filter(None, (old.scroll, old.foot, old.strip)):
                 w.hide()
-        self.setFocus()                                     # so nothing that hides hands the focus on
+        page.scroll.verticalScrollBar().setValue(0)
         for w in filter(None, (page.scroll, page.foot, page.strip)):
             w.show()
         page.refresh()
@@ -244,18 +257,21 @@ class Window(QWidget):
             self.arrange()
 
     def _show_sheet(self):
-        w, s = self.work, self.sheet
-        s.drop = ANY_FILE
+        w, s, choosing = self.work, self.sheet, self.at < 2
+        s.drop = EMPTY[w.source]
         s.travel = w.settings.show_travel and self.at == 2
         s.show_settings(w.settings)
+        shapes = w.shapes if choosing and w.source == "shapes" else []
+        s.hold(shapes, w.chosen if self.at == 0 or len(shapes) > 1 else -1, choosing and w.source == "model" and bool(w.model))
+        itself = self.at == 0 and w.source not in ("text", "map") or w.by_hand      # not its lines, but the picture, the model or the shapes
         if self.at == 3 and w.plotted:
             s.show_drawing(w.plotted, w.follow.t if w.running and getattr(w.job, "known", True) else None)
-        elif w.source == "picture" and (self.at == 0 or not w.drawing):
-            s.show_picture(w.picture, w.style.fit or w.style.mode == "notes")
-        elif w.drawing:
+        elif w.drawing and not itself:
             s.show_drawing(w.drawing, self.player.t if self.at == 2 else None)
+        elif w.source == "picture":
+            s.show_picture(w.picture, w.style.fit or w.style.mode == "notes")
         else:
-            s.show_picture(None, False)
+            s.show_picture(w.shaded if w.source == "model" else None, False)
 
     def _zoomed(self, zoom):
         self.percent.show_zoom(zoom)
@@ -345,7 +361,7 @@ class Window(QWidget):
 
     def _ask_file(self, title, kinds):
         name = kinds.split(" (")[0]
-        folder = self.folders.get(name)
+        folder = self.folders[name]
         if not isinstance(folder, str):
             folder = QStandardPaths.writableLocation(folder)
         path, _ = QFileDialog.getOpenFileName(self, title, folder, f"{kinds};;All files (*)")
@@ -362,7 +378,7 @@ class Window(QWidget):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             self.work.open(path)
-        except (PictureError, DocumentError) as e:
+        except (PictureError, DocumentError, ModelError, MapError) as e:
             trouble = str(e)
         finally:
             QApplication.restoreOverrideCursor()
@@ -371,8 +387,7 @@ class Window(QWidget):
 
     def _open_key(self):
         if not self.over and not self.work.running:
-            text = self.work.source == "text"
-            self.image.ask_text() if text else self.image.ask_picture()
+            self.image.ask()
 
     def _save_key(self):
         if not self.over and self.work.usable and not self.work.busy:
