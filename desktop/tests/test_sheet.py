@@ -1,11 +1,12 @@
 """The plotter from above: where things are, and whether the lines on it look like ink on paper."""
 import threading
 import time
+from dataclasses import replace
 
 import numpy as np
 import pytest
 import tour
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
 
@@ -161,6 +162,36 @@ def test_a_shape_has_the_colour_its_pens_make(sheet):
     sheet.hold([Shape("circle", 210, 148.5, 100)], 0)
     c = colour(sheet, f.center().x(), f.center().y())       # the dot in the middle of the chosen one
     assert c.blue() > c.red() + 100
+
+
+def test_the_shapes_that_stay_are_kept_as_a_picture_but_never_an_old_one(sheet):
+    """Whatever changes, the sheet looks as if it were painted for the first time."""
+    a, b, c = Shape("circle", 120, 120, 120, width=3), Shape("square", 200, 150, 90, width=4, copies=3, dx=30, colour=(0, 100, 0, 0)), Shape("line", 300, 150, 150, 45, 5)
+    all_, on, side = [a, b, c], [True, False, True, True], {"paper": "A4"}
+    look = lambda v: pixels(v.grab().toImage().convertToFormat(QImage.Format.Format_RGB32))
+    for n, (shapes, ring, setup, zoom) in enumerate((       # one thing changes from each to the next
+            (all_, 0, {}, 1), (all_, 1, {}, 1), (all_, -1, {}, 1), ([a, b], -1, {}, 1), ([b, a], -1, {}, 1), ([b, replace(a, x=140)], -1, {}, 1), (all_, 0, {}, 1),
+            (all_, 0, {"on": on}, 1), (all_, 0, {}, 1), (all_, 0, {}, 3), (all_, 0, {}, 1), (all_, 0, side, 1), (all_, 0, {**side, "portrait": True}, 1),
+            (all_, 0, {**side, "portrait": True, "turn": "ccw"}, 1), (all_, 0, {**side, "portrait": True, "turn": "ccw", "y_switch": "back"}, 1))):
+        fresh = SheetView()
+        fresh.resize(sheet.size())
+        fresh.box = QRectF(sheet.box)
+        for v in (sheet, fresh):
+            v.show_settings(Settings(**setup))
+            v.zoom_to(zoom)
+            v.hold(shapes, ring)
+        assert (look(sheet) == look(fresh)).all(), n
+        fresh.close()
+
+
+def test_copies_cover_each_other_in_one_colour_and_mix_in_several(sheet):
+    f, seen = sheet.frame, []
+    shape = Shape("line", 210, 148.5, 100, width=20, colour=(100, 0, 0, 0))
+    for s in (shape, replace(shape, copies=3), replace(shape, copies=3, dcolour=(0, 50, 0, 0))):
+        for ring in (-1, 0):                                # choosing a shape doesn't change its colour
+            sheet.hold([s], ring)
+            seen.append(colour(sheet, f.center().x() + 30, f.center().y()))
+    assert seen[0] == seen[1] == seen[2] == seen[3] and seen[4] == seen[5] and seen[4].green() < seen[0].green() - 60
 
 
 def heard(sheet):

@@ -219,7 +219,7 @@ class SheetView(QWidget):
         self.drag = False                   # a file is being held over the window
         self.zoom, self.pan = 1.0, (0.0, 0.0)               # pan: what is in the back left corner of the frame, in mm
         self.box = QRectF(0, 0, BOX_W, BOX_H)
-        self._ink, self._still, self._photo, self._held = Ink(), (None, None), (None, None), None
+        self._ink, self._still, self._photo, self._others, self._held = Ink(), (None, None), (None, None), (None, None), None
         self._mouse = QPointF(-1, -1)
         self._grip, self._from, self._moved = None, None, False             # what the mouse holds, since where, whether it has moved
         self.setMouseTracking(True)
@@ -532,7 +532,7 @@ class SheetView(QWidget):
         elif self.picture:
             self._picture(p, paper)
         elif self.shapes:
-            self._shapes(p, paper)
+            self._shapes(p, paper.intersected(f))
         elif self.drop[0]:
             self._empty(p, paper)
         if 0 <= self.ring < len(self.shapes):
@@ -544,20 +544,25 @@ class SheetView(QWidget):
         p.setPen(QPen(t.rule, 1))
         p.drawRect(paper.adjusted(-.5, -.5, .5, .5))
 
+    def _pixels(self, part):
+        """The pixels of the screen that a part of the window touches, whatever Windows' scaling is: their corner, and (width, height)."""
+        r = self.devicePixelRatioF()
+        a = QPointF(np.floor(part.x() * r), np.floor(part.y() * r))
+        return a, (int(np.ceil(part.right() * r) - a.x()), int(np.ceil(part.bottom() * r) - a.y()))
+
     def _drawn(self, p, d, part):
         """The ink on the part of the paper that is in the frame."""
         if part.isEmpty():
             return
         r, g = self.devicePixelRatioF(), d.program
-        a = QPointF(np.floor(part.x() * r), np.floor(part.y() * r))
-        size = int(np.ceil(part.right() * r) - a.x()), int(np.ceil(part.bottom() * r) - a.y())
+        a, size = self._pixels(part)
         x0, m, y0, sy = self.scale(d.settings)
         scale = x0 * r - a.x(), m * r, y0 * r - a.y(), sy * r
         pens = looks(d.settings.rack())
         x, y, slot, kind, i, _ = g.position(self.time) if self.time is not None else (0, 0, 0, RACK, len(g.xy), 0)
         image = self._ink.upto(i, g, pens, scale, size, self.travel)
         p.save()
-        p.scale(1 / r, 1 / r)                               # pixel for pixel, whatever Windows' scaling is
+        p.scale(1 / r, 1 / r)                               # pixel for pixel
         p.drawImage(a, image)
         if self._ink.ways:
             p.drawImage(a, self._ink.ways)
@@ -594,21 +599,51 @@ class SheetView(QWidget):
         p.drawPixmap(QRectF(0, 0, sheet.w, sheet.h), self._photo[1], QRectF(self._photo[1].rect()))
         p.restore()
 
-    def _shapes(self, p, paper):
-        """The shapes themselves: lines as wide as they will be, in the colours their pens make together."""
-        rack = self.settings.rack()
+    def _shapes(self, p, part):
+        """The shapes themselves. All but the chosen one are kept as a picture, so that it can be moved smoothly."""
+        if part.isEmpty():
+            return
+        r, rack, (a, size) = self.devicePixelRatioF(), self.settings.rack(), self._pixels(part)
+        key = (tuple(s for n, s in enumerate(self.shapes) if n != self.ring), a, size, r, self.zoom, self.pan, self.settings.sheet(),
+               rack.on, tuple((pen.color, pen.alpha()) for pen in rack.pens))
+        if key != self._others[0]:
+            image = QImage(*size, QImage.Format.Format_RGB32)
+            image.fill(PAPER)
+            self._lay(image, a, key[0])
+            self._others = key, image
+        image = self._others[1].copy()
+        self._lay(image, a, [s for n, s in enumerate(self.shapes) if n == self.ring])
         p.save()
-        p.setClipRect(paper, Qt.ClipOperation.IntersectClip)
-        self._upright(p)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Multiply)
-        for shape in self.shapes:
+        p.scale(1 / r, 1 / r)                               # pixel for pixel
+        p.drawImage(a, image)
+        p.restore()
+
+    def _lay(self, image, a, shapes):
+        """Paints shapes on a picture that begins at the pixel a: lines as wide as they will be, in the colours their pens make together."""
+        rack, r, multiply = self.settings.rack(), self.devicePixelRatioF(), QPainter.CompositionMode.CompositionMode_Multiply
+        for shape in shapes:
+            alike = not any(shape.dcolour)                  # copies in one colour cover each other, as ink from one pen does; it is quicker too
+            layer = QImage(image.size(), QImage.Format.Format_ARGB32_Premultiplied) if alike else image
+            if alike:
+                layer.fill(Qt.GlobalColor.transparent)
+            p = QPainter(layer)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if not alike:
+                p.setCompositionMode(multiply)
+            p.translate(-a)
+            p.scale(r, r)
+            self._upright(p)
             for i in range(shape.copies):
                 s = shape.copy(i)
                 points = s.points()
                 p.setPen(QPen(blend(s.colour, rack), s.width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
                 p.drawPath(_path(points, np.arange(len(points)) == 0))
-        p.restore()
+            p.end()
+            if alike:
+                p = QPainter(image)
+                p.setCompositionMode(multiply)
+                p.drawImage(0, 0, layer)
+                p.end()
 
     def _around(self, p, shape, paper):
         """A ring around the chosen shape and a dot in its middle."""
