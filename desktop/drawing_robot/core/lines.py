@@ -71,6 +71,41 @@ class Lines:
 EMPTY = Lines.of([])
 
 
+def crop(lines, w, h):
+    """Leave out what lies outside a sheet of w by h. A line that crosses the edge ends there, and may come back as another."""
+    p = lines.points
+    outside = ((p < -.02) | (p > (w + .02, h + .02))).any(axis=1)
+    if outside.any():
+        hit, out = np.add.reduceat(outside, lines.starts[:-1]) > 0, []
+        for l, cut in zip(lines, hit.tolist()):
+            if cut:
+                out += _crop(l, w, h)
+            else:
+                out.append(l)
+        lines = Lines.of(out)
+    return Lines(np.clip(lines.points, 0, (w, h)), lines.starts)
+
+
+def _crop(line, w, h):
+    out, piece = [], []
+    for (ax, ay), (bx, by) in zip(line.tolist(), line[1:].tolist()):
+        s, e = 0.0, 1.0                                     # the part of this step that is inside
+        for d, low, high in ((bx - ax, -ax, w - ax), (by - ay, -ay, h - ay)):
+            if d:
+                u, v = sorted((low / d, high / d))
+                s, e = max(s, u), min(e, v)
+            elif low > 0 or high < 0:
+                s = 2.0
+        if s < e:
+            if s > 0 or not piece:
+                piece = [(ax + (bx - ax) * s, ay + (by - ay) * s)]
+                out.append(piece)
+            piece.append((ax + (bx - ax) * e, ay + (by - ay) * e))
+        if s >= e or e < 1:
+            piece = []
+    return [np.array(q) for q in out]
+
+
 def order(lines, start=(0, 0), check=None):
     """Sort lines so the pen always goes to the nearest free end next, turning lines round where that end is the last point."""
     n = len(lines)
