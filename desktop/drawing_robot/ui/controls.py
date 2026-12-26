@@ -7,7 +7,7 @@ the blue frame around a chosen picture; Stack makes room for that.
 import re
 
 from PySide6.QtCore import QEasingCurve, QEvent, QLocale, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QFontMetricsF, QPalette, QPen, QPixmap
+from PySide6.QtGui import QFontMetricsF, QKeyEvent, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QLineEdit,
                                QListView, QProgressBar, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSlider, QStyledItemDelegate, QWidget)
 
@@ -240,10 +240,17 @@ class Pick(QRadioButton):
         return self.rect().contains(at)
 
     def keyPressEvent(self, e):
+        way = {Qt.Key.Key_Left: -1, Qt.Key.Key_Up: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Down: 1}.get(e.key())
         if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.click()
         else:
             super().keyPressEvent(e)
+            if way and self.hasFocus():                     # Qt found none on that side: to the one before or after
+                others = [o for o in self.parentWidget().options if not o.isHidden()]
+                i = others.index(self) + way
+                if 0 <= i < len(others):
+                    others[i].setFocus(Qt.FocusReason.OtherFocusReason)
+                    others[i].click()
 
     @property
     def colour(self):
@@ -898,6 +905,11 @@ class Number(QDoubleSpinBox):
         self._ends()
         if not self._quiet:
             self.changed.emit(v)
+
+    def keyPressEvent(self, e):
+        if e.text() == ",":                 # 0,65 is 0.65
+            e = QKeyEvent(e.type(), Qt.Key.Key_Period, e.modifiers(), ".")
+        super().keyPressEvent(e)
 
     def wheelEvent(self, e):
         e.ignore()

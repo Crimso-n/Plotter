@@ -1,6 +1,6 @@
 """What lies over the window: the ring around the part that has the keyboard, questions, and small panels."""
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
-from PySide6.QtWidgets import QApplication, QPlainTextEdit, QLineEdit, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QScrollArea, QWidget
 
 from . import theme
 from .controls import Key, Row, Stack, Text, focusable, size_of
@@ -16,7 +16,7 @@ class Ring(QWidget):
         super().__init__(window)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.hide()
-        self.on, self._watched = None, []
+        self.on, self._watched, self._whole = None, [], QRect()
         QApplication.instance().focusChanged.connect(self._moved)
 
     def _moved(self, _, new):
@@ -25,7 +25,7 @@ class Ring(QWidget):
         for w in self._watched:
             w.removeEventFilter(self)
         self.on, self._watched = None, []
-        if new is not None and self.window().isAncestorOf(new) and (Ring.keys or isinstance(new, (QLineEdit, QPlainTextEdit)) or hasattr(new, "ring")):
+        if new not in (None, self.window()) and self.window().isAncestorOf(new) and (Ring.keys or isinstance(new, (QLineEdit, QPlainTextEdit)) or hasattr(new, "ring")):
             self.on = getattr(new, "ring", new)
             w = self.on
             while w is not None and w is not self.window():
@@ -43,15 +43,20 @@ class Ring(QWidget):
         w = self.on
         if w is None or not w.isVisible() or w.visibleRegion().isEmpty():
             return self.hide()
-        m = self.SPACE + 3
-        self.setGeometry(QRect(w.mapTo(self.window(), QPoint(0, 0)), w.size()).adjusted(-m, -m, m, m))
+        m, inside = self.SPACE + 3, lambda a: QRect(a.mapTo(self.window(), QPoint(0, 0)), a.size())
+        self._whole = seen = inside(w).adjusted(-m, -m, m, m)
+        for a in self._watched:                             # half scrolled out of sight: so is its outline
+            if isinstance(a, QScrollArea) and not inside(a).contains(inside(w)):
+                seen = seen & inside(a)
+        self.setGeometry(seen)
         self.raise_()
         self.show()
         self.update()
 
     def paintEvent(self, _):
         with painting(self) as p:
-            box(p, 0, 0, self.width(), self.height(), None, 7, theme.now.blue, 3)
+            r = self._whole.translated(-self.pos())
+            box(p, r.x(), r.y(), r.width(), r.height(), None, 7, theme.now.blue, 3)
 
 
 class Over(QWidget):

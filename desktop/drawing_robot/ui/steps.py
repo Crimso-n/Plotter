@@ -470,7 +470,10 @@ class Player(QWidget):
         return self.work.drawing.program.seconds if self.work.drawing else 1.0
 
     def resizeEvent(self, _):
-        w, wide, words = self.width(), self.speed.sizeHint().width(), self.words.sizeHint().width()
+        w, wide = self.width(), self.speed.sizeHint().width()
+        self.words.short = False
+        self.words.short = w - wide - self.words.sizeHint().width() - 92 < 130         # the rail needs the room more
+        words = self.words.sizeHint().width()
         self.key.setGeometry(0, 0, 44, 48)
         self.speed.setGeometry(w - wide, 6, wide, 36)
         self.words.setGeometry(w - wide - 16 - words, 15, words, 18)
@@ -520,20 +523,23 @@ class Times(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.now, self.rest = "", ""
+        self.now, self.whole, self.short = "", "", False    # short: only the first time
+
+    @property
+    def rest(self):
+        return "" if self.short else glue(f" of {self.whole}")
 
     def say(self, now, whole):
-        now, rest = glue(now), glue(f" of {whole}")
-        if (now, rest) != (self.now, self.rest):
+        if (glue(now), glue(whole)) != (self.now, self.whole):
             wide = self.sizeHint().width()
-            self.now, self.rest = now, rest
+            self.now, self.whole = glue(now), glue(whole)
             if self.sizeHint().width() != wide and self.parentWidget():
                 self.parentWidget().resizeEvent(None)
             self.update()
 
     def _wide(self):
         """Room for the longest time, so nothing beside it moves while the numbers run."""
-        longest = max((self.now, self.rest[4:]), key=len)
+        longest = max((self.now, self.whole), key=len)
         return QFontMetricsF(font(13, 500, True)).horizontalAdvance(longest.translate(str.maketrans("123456789", "000000000")))
 
     def sizeHint(self):
@@ -596,13 +602,13 @@ class PreviewPage(Page):
         if d:
             self.order.show_pens(*self.work.order(d, self.player.t))
             if self.code.isChecked():
-                g = d.program
-                i = g.position(self.player.t)[4]
-                self.listing.show_line(g.lines, int(g.line[i]))
+                self.listing.show_line(d.program.lines, d.program.line_at(self.player.t))
 
     def _line(self, n):
+        g = self.work.drawing.program
         self.player.play(False)
-        self.player.go(self.work.drawing.program.time_of_line(n) if n else 0)
+        self.player.go(g.time_of_line(n) if n else 0)
+        self.listing.show_line(g.lines, n)                  # many lines take no time: say which one of them
 
     def _copy(self):
         QApplication.clipboard().setText(self.work.drawing.program.text())

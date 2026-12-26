@@ -147,6 +147,8 @@ class WifiJob(Job):
             for what in self._asked():
                 if what == "stop":
                     return self._halt()
+                if what == "leave":
+                    return
                 try:
                     if what == "pause" and self.state in ("drawing", "lost"):
                         self._look()                        # how far it is right now decides whether the pen is down

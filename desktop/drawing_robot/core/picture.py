@@ -82,9 +82,9 @@ def open_picture(path):
     try:
         data = path.read_bytes()
     except FileNotFoundError:
-        raise PictureError(f"Can't find {name}. It may have been moved or deleted.") from None
+        raise PictureError(f"Can’t find {name}. It may have been moved or deleted.") from None
     except OSError:
-        raise PictureError(f"Can't read {name}. Check that no other program has it open and that you may open it.") from None
+        raise PictureError(f"Can’t read {name}. Check that no other program has it open and that you may open it.") from None
     try:
         im = Image.open(io.BytesIO(data))
         if im.width * im.height > TOO_BIG:
@@ -93,11 +93,11 @@ def open_picture(path):
         im = to_rgb(ImageOps.exif_transpose(im))
     except UnidentifiedImageError:
         more = " Photos from an iPhone (HEIC) have to be saved as JPG first." if path.suffix.lower() in (".heic", ".heif") else ""
-        raise PictureError(f"{name} isn't a picture this program can open. Use JPG, PNG, WebP, GIF, BMP or TIFF.{more}") from None
+        raise PictureError(f"{name} isn’t a picture this program can open. Use JPG, PNG, WebP, GIF, BMP or TIFF.{more}") from None
     except MemoryError:
-        raise PictureError(f"{name} is too big for this computer's memory. Save it smaller and open it again.") from None
+        raise PictureError(f"{name} is too big for this computer’s memory. Save it smaller and open it again.") from None
     except (OSError, SyntaxError, ValueError, EOFError, IndexError):
-        raise PictureError(f"{name} is damaged and can't be opened. Try saving it again from where it came from.") from None
+        raise PictureError(f"{name} is damaged and can’t be opened. Try saving it again from where it came from.") from None
     if min(im.size) < 2:
         raise PictureError(f"{name} is only {im.width} × {im.height} pixels. Use a larger picture.")
     if max(im.size) > LONGEST:

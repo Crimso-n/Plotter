@@ -54,6 +54,7 @@ class Work(QObject):
         self.tracer.ready.connect(self._ready)
         self.tracer.failed.connect(self._failed)
         self.job = self.plotted = self.follow = None        # the job, the drawing it draws, and where its pen is
+        self.looking = False                # over Wi-Fi: only asked so far whether the plotter is drawing
         self.held = -1                      # the slot whose pen may still be in the holder after a stop
         self.problem = None
         self._state.connect(self._told)
@@ -216,7 +217,7 @@ class Work(QObject):
 
     @property
     def running(self):
-        return self.job is not None and self.job.state in RUNNING
+        return self.job is not None and not self.looking and self.job.state in RUNNING
 
     @property
     def place(self):
@@ -233,7 +234,7 @@ class Work(QObject):
         """Over Wi-Fi the plotter draws by itself: pick up a drawing that is still going on."""
         if self.settings.link == "wifi" and self.usable and not (self.job and self.job.alive):
             self.plotted, self.follow = self.drawing, Follow(self.drawing.program)
-            self._go(self._job(True))
+            self._go(self._job(True), True)
 
     def _job(self, attach):
         s, g = self.settings, self.drawing.program
@@ -242,9 +243,10 @@ class Work(QObject):
         job.append(UsbJob(s.port, g, tell, s.baud) if s.link == "usb" else WifiJob(s.host, g, tell, attach))
         return job[0]
 
-    def _go(self, job):
-        self.job = job
-        self.looking = isinstance(job, WifiJob) and job._attach     # not known yet whether there is anything to follow
+    def _go(self, job, looking=False):
+        if self.looking:
+            self.job.leave()
+        self.job, self.looking = job, looking
         job.start()
 
     def _told(self, job, state, problem):
@@ -264,5 +266,8 @@ class Work(QObject):
 
     def forget(self):
         """Back from a finished or failed job to getting ready."""
+        if self.looking:
+            self.job.leave()
         self.job = self.plotted = self.follow = self.problem = None
+        self.looking = False
         self.told.emit()

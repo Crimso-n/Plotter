@@ -58,6 +58,10 @@ class Program:
         """Seconds until line n is done; -1: before the first."""
         return float(self.at[min(n, len(self.at) - 1)]) if n >= 0 else 0.0
 
+    def line_at(self, seconds):
+        """The line that is carried out at this time."""
+        return min(int(np.searchsorted(self.at, seconds, "right")), len(self.at) - 1)
+
     def between(self, n):
         """The pen's time when the plotter has just taken line n: (at least, at most). Every stop before line n is over then, and all
         but the last few moves; and it never starts a line that it has not taken."""

@@ -44,6 +44,10 @@ class Job:
     def stop(self):
         self._ask("stop")
 
+    def leave(self):
+        """Nobody follows it any more. The plotter goes on."""
+        self._ask("leave")
+
     def wait(self, seconds=None):
         self._thread.join(seconds)
 

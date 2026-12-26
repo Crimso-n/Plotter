@@ -162,8 +162,10 @@ class Window(QWidget):
             right -= size + 24
         self.whole.setVisible(x <= right)
         if page.strip:
-            a = round(left + inset)
-            page.strip.setGeometry(COLUMN + a, high - 71, round(left + .95 * box) - a, 48)
+            a, b = left + inset, left + .95 * box           # as wide as the paper, wider in a small window
+            b2 = min(left + box, b + max(0, 480 - (b - a)))
+            a = max(left, a - max(0, 480 - (b2 - a)))
+            page.strip.setGeometry(COLUMN + round(a), high - 71, round(b2) - round(a), 48)
 
     def event(self, e):
         if e.type() == e.Type.LayoutRequest:

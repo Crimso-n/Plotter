@@ -95,8 +95,8 @@ def test_word_file(tmp_path):
 
 
 @pytest.mark.parametrize("name,data,say", [
-    ("a.docx", b"not a zip", "isn't a Word file"), ("a.docx", word("")[:200], "isn't a Word file"),
-    ("a.doc", b"\xd0\xcf\x11\xe0", "older Word"), ("a.txt", b"\x00\x01\x02\x00" * 50, "isn't text"), ("a.pdf", b"%PDF-1.7 ...", "PDF")])
+    ("a.docx", b"not a zip", "isn’t a Word file"), ("a.docx", word("")[:200], "isn’t a Word file"),
+    ("a.doc", b"\xd0\xcf\x11\xe0", "older Word"), ("a.txt", b"\x00\x01\x02\x00" * 50, "isn’t text"), ("a.pdf", b"%PDF-1.7 ...", "PDF"), ("a.txt", b" \r\n", "no text in a.txt")])
 def test_files_that_are_no_text(tmp_path, name, data, say):
     f = tmp_path / name
     f.write_bytes(data)

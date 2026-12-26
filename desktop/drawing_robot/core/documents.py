@@ -17,18 +17,25 @@ class DocumentError(Exception):
 def open_text(path):
     path = Path(path)
     name = path.name
+    text = _text(path, name)
+    if not text.strip():
+        raise DocumentError(f"There’s no text in {name}.")
+    return text
+
+
+def _text(path, name):
     try:
         with open(path, "rb") as f:
             data = f.read(LARGEST)
     except FileNotFoundError:
-        raise DocumentError(f"Can't find {name}. It may have been moved or deleted.") from None
+        raise DocumentError(f"Can’t find {name}. It may have been moved or deleted.") from None
     except OSError:
-        raise DocumentError(f"Can't read {name}. Check that no other program has it open and that you may open it.") from None
+        raise DocumentError(f"Can’t read {name}. Check that no other program has it open and that you may open it.") from None
     if path.suffix.lower() == ".docx":
         try:
             return docx_text(data)
         except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, ValueError, EOFError, NotImplementedError, RuntimeError):
-            raise DocumentError(f"{name} isn't a Word file this program can read. Open it in Word, save it again as .docx and try once more.") from None
+            raise DocumentError(f"{name} isn’t a Word file this program can read. Open it in Word, save it again as .docx and try once more.") from None
     if data.startswith(b"\xd0\xcf\x11\xe0"):
         raise DocumentError(f"{name} is an older Word file. Open it in Word, save it as .docx and open that.")
     if data.startswith(b"%PDF"):
@@ -41,7 +48,7 @@ def open_text(path):
         except UnicodeDecodeError:
             text = data.decode("cp1250", "replace")         # how older Windows programs here save č, š and ž
     if text.count("\0") + text.count("\ufffd") > len(text) * .02:
-        raise DocumentError(f"{name} isn't text. Open a Word file (.docx) or a text file (.txt).")
+        raise DocumentError(f"{name} isn’t text. Open a Word file (.docx) or a text file (.txt).")
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 

@@ -71,6 +71,7 @@ class Ink:
             self.xy = program.xy * [sx, sy] + [x0, y0]
             down = program.kind == DOWN
             self.first, self.last = down & ~np.append(False, down[:-1]), down & ~np.append(down[1:], False)
+            self.odd = np.cumsum(self.first) % 2 == 1       # every other stroke
         if n > self.done:
             self._add(np.arange(self.done, n))
             self.done = n
@@ -116,7 +117,9 @@ class Ink:
         x0, y0, x1, y1 = part
         w, h = x1 - x0, y1 - y0
         cover = self.cover[y0:y1, x0:x1]
-        cover += np.minimum(self._covered(i, wide, x0, y0, w, h), 255 - cover)
+        for half in (i[self.odd[i]], i[~self.odd[i]]):      # lines beside each other are drawn apart, so their edges add up too
+            if len(half):
+                cover += np.minimum(self._covered(half, wide, x0, y0, w, h), 255 - cover)
         now = np.ascontiguousarray(cover)
         layer = QImage(now.data, w, h, w, QImage.Format.Format_Indexed8)
         layer.setColorTable(self.table)
@@ -419,7 +422,7 @@ class SheetView(QWidget):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(way)
             round_dot(p, x, y, 10.2 * k, t.recess)
-            write(p, str(i + 1), x - 20, y - 13 * m - 9, 40, 18, t.muted, 13, 500, "centre")
+            write(p, str(i + 1), x - 20, y - max(13 * m, 10 * k + 10) - 9, 40, 18, t.muted, 13, 500, "centre")
             if i == held:
                 pass                                        # its place is empty while it draws
             elif not s.on[i]:

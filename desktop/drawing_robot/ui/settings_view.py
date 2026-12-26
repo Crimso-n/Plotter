@@ -30,7 +30,7 @@ class Setting(QWidget):
     """A name with a line of help, and at the right what it is set with."""
     bleed = NONE
 
-    def __init__(self, name, help, control, wide=132):
+    def __init__(self, name, help, control, wide=168):
         super().__init__()
         self.name, self.help, self.control, self.wide = name, help, control, wide
         control.setParent(self)
@@ -438,7 +438,7 @@ class SettingsView(Over):
         page = self._page()
         self._number(page, "spacing", "Slot spacing", "From one pen to the next", "mm")
         self._number(page, "dock", "Gap to the paper", "From the edge of the sheet to the parked holder", "mm")
-        self._number(page, "slide", "Slide along the slot", "How far the holder pushes the pen along the L; minus is toward the front", "mm")
+        self._number(page, "slide", "Slide along the slot", "Along the L in the rack; minus is toward the front", "mm")
         self._number(page, "swap_speed", "Speed while changing pens", "Slow is safe: the holder clicks onto the pen", "mm/s")
         return page
 
@@ -460,7 +460,7 @@ class SettingsView(Over):
         self._steps()
         switch = Segments("Y switch", ["Front", "Back"], CHOICES["y_switch"].index(s.y_switch), pad=6)
         switch.changed.connect(lambda i: w.set(y_switch=CHOICES["y_switch"][i]))
-        page.add(Setting("Where the Y switch is", "The end where Y starts; the drawing comes out mirrored if this is wrong", switch), 24)
+        page.add(Setting("Where the Y switch is", "If this is wrong, drawings come out mirrored", switch), 24)
         return page
 
     def _steps(self):
@@ -474,7 +474,7 @@ class SettingsView(Over):
         w, s, page = self.work, self.work.settings, self._page()
         look = Segments("Colours of the window", ["Light", "Dark"], CHOICES["theme"].index(s.theme), pad=6)
         look.changed.connect(self._theme)
-        page.add(Setting("Colours of the window", "", look, 160))
+        page.add(Setting("Colours of the window", "", look))
         play = page.add(Toggle("Play the preview by itself", "As soon as the Preview step opens"), 16)
         play.set(s.autoplay)
         play.changed.connect(lambda on: w.set(autoplay=on))
