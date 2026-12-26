@@ -2,12 +2,13 @@
 import threading
 import time
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetricsF
+from PySide6.QtCore import QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFontMetricsF
 from PySide6.QtWidgets import QWidget
 
 from .. import __version__
 from ..core.pens import PEN_TYPES, STRENGTH, WIDTH, Pen
+from ..core.picture import ASSETS
 from ..core.settings import CHOICES, RANGES
 from ..link import usb, wifi
 from ..link.job import Problem
@@ -481,7 +482,11 @@ class SettingsView(Over):
         reset = page.add(Key("Reset all settings…"), 32, True)
         reset.clicked.connect(self._reset)
         page.add(Text("Puts everything back as it was at first, except your pens."), 8)
-        page.add(Text(f"Drawing Robot {__version__}. Letters: Saira, EMS Felix and EMS Allure, all under the SIL Open Font License."), 32)
+        page.add(Text(f"Drawing Robot {__version__}. Made with Qt and PySide6 (under the LGPL 3), Python, NumPy, Pillow and pySerial. "
+                      "Letters: Saira, EMS Felix and EMS Allure (under the SIL Open Font License)."), 32)
+        texts = ASSETS / "licences.txt"                     # drawing_robot.spec makes it when it packs the program
+        if texts.exists():
+            page.add(Link("Read the licences"), 4, True).clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(texts))))
         return page
 
     def _theme(self, i):

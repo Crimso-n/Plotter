@@ -10,6 +10,7 @@ from .controls import (NONE, Key, Link, Order, PlayKey, Progress, Rail, Readout,
 from .theme import box, font, icon, painting, write
 from .work import clock, metres
 
+
 class Note(QWidget):
     """An icon with a title and a sentence; with something to click below them if needed."""
     bleed = NONE

@@ -1,5 +1,5 @@
-"""Uses the finished .exe the way a person would, under Wine: opens a picture, clicks through the steps, plots on a pretend COM5 and closes it.
-What it draws must be what the program run from its source would draw.
+"""Uses the finished .exe the way a person would, under Wine: opens a picture, looks at the other tabs and the settings, clicks through the steps, plots on a
+pretend COM5 and closes it. What it draws must be what the program run from its source would draw.
 
 Run it after build_exe.sh:  python tests/exe_test.py FOLDER_FOR_PICTURES     (WIN: the folder build_exe.sh works in)
 """
@@ -107,6 +107,22 @@ def drive(exe, picture, shots, seconds):
     files = window("Open a picture", 10)
     say(dialog=bool(files))
     key(0x1B, .8)                                           # Escape
+    for name, tab, sample in (("a model", 160, 118), ("a map", 215, 55), ("shapes", 270, None)):
+        click(tab, 160)
+        if sample:
+            click(sample, 346, 1)
+        shot(f"1 {name}")
+    click(50, 160)                                          # back to the picture
+    click(-66, 34)                                          # Settings, This app
+    click(290, 420)
+    shot("1 settings")
+    click(505, 475)                                         # "Read the licences": the packed file opens in Windows' editor
+    text = window("licences.txt - Notepad", 15)
+    say(licences=bool(text))
+    u.PostMessageW(text, 0x10, 0, 0)                        # close it
+    time.sleep(.6)
+    click(700, 560, .2)
+    key(0x1B)
     click(160, -46)                                         # the main button is in the same place on every step
     time.sleep(1.5)
     shot("2 style")
@@ -199,7 +215,7 @@ def main(shots):
     log = settings / "log.txt"
     print(log.read_text("utf8")[-1500:] if log.exists() else "nothing went wrong inside")
     kept = json.loads((settings / "settings.json").read_text("utf8")) if (settings / "settings.json").exists() else {}
-    assert same and len(got) == len(want) and seen.get("code") == 0 and seen.get("dialog") and not log.exists() and kept.get("window")
+    assert same and len(got) == len(want) and seen.get("code") == 0 and seen.get("dialog") and seen.get("licences") and not log.exists() and kept.get("window")
     print("all as it should be")
 
 

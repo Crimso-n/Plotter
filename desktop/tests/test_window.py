@@ -763,6 +763,22 @@ def test_reset_keeps_the_pens(win):
     assert s.pen_up == Settings().pen_up and s.theme == "light" and s.library[0].name == "Sky" and win.over is None
 
 
+def test_the_licences_can_be_read(win, monkeypatch, tmp_path):
+    opened = []
+    monkeypatch.setattr(settings_view.QDesktopServices, "openUrl", lambda url: opened.append(url.toLocalFile()))
+    links = lambda: [k for k in win.over.pages[6].findChildren(controls.Link)]
+    win.settings(6)
+    assert not links()                                      # only the packed program has the file
+    win.over.close_it()
+    (tmp_path / "licences.txt").write_text("Qt")
+    monkeypatch.setattr(settings_view, "ASSETS", tmp_path)
+    win.settings(6)
+    link, = links()
+    link.click()
+    assert opened == [str(tmp_path / "licences.txt")] and not flaws(win)
+    assert any("LGPL" in t.text() for t in win.over.pages[6].findChildren(QLabel))      # says what it is made with
+
+
 @pytest.mark.parametrize("there", [True, False])
 def test_test_the_connection(win, there):
     if there:

@@ -112,9 +112,9 @@ def ruled_lines(both, dark, inside, printed, check):
     room = ny + 2 * margin
     ys, xs = np.nonzero(flat[:, ::2])
     xs = xs * 2
-    three = np.zeros((ny + 2, nx), np.int8)                 # flat pixels in a row and its two neighbours
-    three[1:-1] = flat
-    three[1:-1] += three[:-2] * 0 + np.pad(flat, ((1, 0), (0, 0)))[:-1] + np.pad(flat, ((0, 1), (0, 0)))[1:]
+    three = np.zeros((ny + 2, nx), np.int8)                 # flat pixels in a row and its two neighbours; row y is number y + 1 here
+    for k in range(3):
+        three[k:ny + k] += flat
     for band in range(4):                                   # the tilt changes down a photographed page, so find it in four bands
         check()
         here = (ys >= band * ny // 4) & (ys < (band + 1) * ny // 4)

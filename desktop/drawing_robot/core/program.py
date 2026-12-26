@@ -135,38 +135,28 @@ def make_program(job, s, arcs=True, check=lambda: None):
     change = np.concatenate(([False], down[1:] != down[:-1]))
     speed = {UP: min(s.travel_speed, TOP_SPEED), DOWN: min(s.draw_speed, TOP_SPEED), RACK: min(s.swap_speed, TOP_SPEED)}
 
-    # the moves to send: (last point, centre, angle)
+    # the moves to send: the number of the last point of each, its centre from its first point, and its angle (0: straight)
     n = len(xy)
-    send = []
-    if arcs:
-        edge = np.flatnonzero(np.diff(np.concatenate(([False], down, [False])))).tolist()
-        i = 1
-        for a, b in zip(edge[::2], edge[1::2]):             # pen down from move a up to b
-            send += [(j, None, 0) for j in range(i, a)]
-            if b - a < 3:
-                send += [(j, None, 0) for j in range(a, b)]
-            else:
-                check()
-                send += [(a - 1 + j, c, w) for j, c, w in arc.fit(xy[a - 1:b])]
-            i = b
-        send += [(j, None, 0) for j in range(i, n)]
-    else:
-        send = [(j, None, 0) for j in range(1, n)]
+    last, center, angle = np.arange(1, n), np.zeros((n - 1, 2)), np.zeros(n - 1)
+    if arcs and down.any():
+        edge = np.flatnonzero(np.diff(np.concatenate(([False], down, [False]))))                        # pen down from move edge[0] up to edge[1], ...
+        last, center, angle = arc.fit(xy, edge[::2] - 1, edge[1::2] - 1, check)
+        up = np.flatnonzero(~down)[1:]
+        last = np.concatenate((last, up))
+        k = np.argsort(last)
+        last, center, angle = last[k], np.concatenate((center, np.zeros((len(up), 2))))[k], np.concatenate((angle, np.zeros(len(up))))[k]
     check()
 
-    last = np.array([m[0] for m in send], int)
     first = np.concatenate(([0], last[:-1]))
     d = xy[last] - xy[first]
     size = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)
     begin = d / size[:, None]
     end, v = begin.copy(), np.array([speed[UP], speed[DOWN], speed[RACK]], float)[kind[last]]
-    for k, (_, c, w) in enumerate(send):
-        if c is not None:
-            r, side = float(np.hypot(*c)), 1 if w > 0 else -1
-            o = d[k] - c                                    # from the centre to its end
-            begin[k] = np.array([c[1], -c[0]]) * side / r
-            end[k] = np.array([-o[1], o[0]]) * side / r
-            size[k], v[k] = r * abs(w), min(v[k], (s.acceleration * r) ** .5)
+    k = np.flatnonzero(angle)
+    c, o, r = center[k], d[k] - center[k], np.hypot(*center[k].T)                                       # o: from the centre to its end
+    side = (np.sign(angle[k]) / r)[:, None]
+    begin[k], end[k] = np.stack((c[:, 1], -c[:, 0]), axis=1) * side, np.stack((-o[:, 1], o[:, 0]), axis=1) * side
+    size[k], v[k] = r * np.abs(angle[k]), np.minimum(v[k], np.sqrt(s.acceleration * r))
     moving = np.concatenate(([0], np.cumsum(seconds(size, v, s.acceleration, begin, end, change[last]))))
     path = np.concatenate(([0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))))
     moving = np.interp(path, path[np.concatenate(([0], last))], moving)
@@ -200,17 +190,17 @@ def make_program(job, s, arcs=True, check=lambda: None):
     x, y = xy[:, 0].tolist(), xy[:, 1].tolist()
     kinds, changes, feed = kind.tolist(), change.tolist(), {k: f" F{round(f * 60)}" for k, f in speed.items()}
     f, line, before = None, np.zeros(n, int), 0
-    for i, c, w in send:
+    for i, (cx, cy), w in zip(last.tolist(), center.tolist(), angle.tolist()):
         k = kinds[i]
         if before + 1 in marks:
             put(marks[before + 1], before)
         if changes[before + 1]:
             pen(lower if k == DOWN else lift, before)
         line[before + 1:i + 1] = len(out)
-        if c is None:
-            text = f"G{1 if k else 0} X{x[i]} Y{y[i]}"
+        if w:
+            text = f"G{3 if w > 0 else 2} X{x[i]} Y{y[i]} I{cx} J{cy}"
         else:
-            text = f"G{3 if w > 0 else 2} X{x[i]} Y{y[i]} I{c[0]} J{c[1]}"
+            text = f"G{1 if k else 0} X{x[i]} Y{y[i]}"
         put(text if feed[k] == f else text + feed[k], i)
         f, before = feed[k], i
     for text in ("M400", "M84", "; done"):

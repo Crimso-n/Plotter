@@ -12,7 +12,7 @@ from drawing_robot.core.lines import EMPTY, Lines, crop
 from drawing_robot.core.picture import samples
 from drawing_robot.core.program import make_program
 from drawing_robot.core.settings import Settings
-from drawing_robot.core.styles import Style, trace
+from drawing_robot.core.styles import DETAIL, Style, trace
 
 G = fixture("gcode")
 
@@ -176,15 +176,26 @@ def test_lines_end_at_the_edge_of_the_paper():
     assert all(np.abs(c.points - p).sum(axis=1).min() < 1e-9 for p in q.points[inside])
 
 
+def fitted(*lines):
+    """What arcs.fit() makes of some lines: for each a list of (number of the last point, centre or None, angle)."""
+    last = np.cumsum([len(l) for l in lines]) - 1
+    first = last + 1 - [len(l) for l in lines]
+    moves = [(e, c if w else None, w) for e, c, w in zip(*arcs.fit(np.concatenate(lines), first, last))]
+    return [[(e - a, c, w) for e, c, w in moves if a < e <= b] for a, b in zip(first, last)]
+
+
 def test_arcs_stay_close():
     t = np.linspace(0, 2 * np.pi, 200)
     curves = [np.stack((100 + 40 * np.cos(t), 100 + 40 * np.sin(t)), axis=1), np.stack((50 + t * 20, 100 + 15 * np.sin(2 * t)), axis=1),
               np.stack((100 + 3 * t * np.cos(3 * t), 100 + 3 * t * np.sin(3 * t)), axis=1), np.stack((t * 40, t * 10), axis=1),
               np.array([[0, 0], [50, 0], [50, 50], [0, 50], [0, 0.0]]), np.array([[0, 0], [5, 0], [9, 3], [9.5, 8.0]])]
     curves += [np.cumsum(np.random.default_rng(k).normal(0, .3, (300, 2)), axis=0) for k in range(5)]
-    for c in curves:
-        c = np.round(c, 2)
-        parts, at = arcs.fit(c), 0
+    curves = [np.round(c, 2) for c in curves]
+    together = fitted(*curves, np.array([[1, 1], [2, 2.0]]), np.array([[1, 1], [2, 2], [3, 2.0]]))
+    assert [len(m) for m in together[-2:]] == [1, 2]
+    for c, among in zip(curves, together):
+        parts, at = fitted(c)[0], 0
+        assert repr(parts) == repr(among)                   # the lines around it make no difference
         for end, center, sweep in parts:
             q, chord = c[at:end + 1], c[end] - c[at]
             if center is None:
@@ -197,8 +208,8 @@ def test_arcs_stay_close():
                 assert np.abs(np.hypot(*(mid - o).T) - rad).max() <= .0601 and abs(sweep) < math.radians(331) and end - at >= 3
             at = end
         assert at == len(c) - 1
-    assert len(arcs.fit(np.round(curves[0], 2))) <= 3 and len(arcs.fit(np.round(curves[1], 2))) < 40
-    assert len(arcs.fit(np.round(curves[3], 2))) == 1 and len(arcs.fit(curves[4])) == 4
+    many = [len(m) for m in together]
+    assert many[0] <= 3 and many[1] < 40 and many[3] == 1 and many[4] == 4
 
 
 def test_arcs_make_smaller_files_of_the_same_drawing():
@@ -218,6 +229,16 @@ def test_arcs_make_smaller_files_of_the_same_drawing():
             near = path[np.argsort(np.abs(path - m[:2]).sum(axis=1))[:1]]
             assert np.abs(near - m[:2]).max() < 1
         assert a[-1][:2] == pytest.approx([p for p in replay(plain.lines)[0] if p[3] == s.pen_down][-1][:2]) and b and n
+
+
+@pytest.mark.parametrize("i,mode", [(0, "circles"), (0, "pixel"), (5, "contour")])
+def test_a_change_of_style_is_quick(i, mode):
+    """From the picture to the finished G-code with the default detail: that long the window goes on showing the drawing before it."""
+    s, detail = Settings(), DETAIL[mode][2]
+    sheet, picture = s.sheet(), samples()[i]
+    t = time.perf_counter()
+    make_program(trace(picture.sampler(sheet.w, sheet.h), sheet, s.rack(), Style(mode, detail)), s)
+    assert time.perf_counter() - t < 4
 
 
 def test_quick_enough():
