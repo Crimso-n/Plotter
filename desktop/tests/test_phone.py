@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 import tour
 from fake_android import Phone
-from PySide6.QtCore import QFile, QFileInfo
+from PySide6.QtCore import QFile, QFileInfo, Qt
 from PySide6.QtWidgets import QLabel, QTextEdit
 from test_link import Seen, commands, program, until
 from test_touch import P, finger
@@ -17,7 +17,7 @@ from test_window import drawn, flaws, photo
 
 from drawing_robot.link import awake, usb, wifi
 from drawing_robot.link.job import Problem
-from drawing_robot.ui import files, overlay, settings_view, window
+from drawing_robot.ui import files, overlay, settings_view, theme, window
 
 
 @pytest.fixture
@@ -48,6 +48,14 @@ def problem():
     with pytest.raises(Problem) as e:
         usb.test("COM5")
     return e.value.title, e.value.text
+
+
+def test_the_bars_have_the_programs_colour(phone, android, monkeypatch):
+    """It may be light on a phone that is dark. Java gets the colour as a whole number with a sign."""
+    monkeypatch.setattr(theme, "sys", SimpleNamespace(platform="android"))
+    for name, colour in (("dark", 0xff121314), ("light", 0xfff1f2ee)):
+        theme.use(name)
+        assert android.ground == colour - 2 ** 32
 
 
 @pytest.mark.parametrize("across,scale,way", [(411, 1.1417, 1), (360, 1, 1), (800, None, 6)])
@@ -105,6 +113,17 @@ def test_nothing_answers(android):
     assert problem() == ("The plotter doesn’t answer", "Check that the plotter has power.")
 
 
+def test_the_sign_that_it_draws(phone, android):
+    """The phone asks whether the app may show it: before the drawing, as the question would lie over Stop, and only if the cable is used."""
+    drawn(phone)
+    for link, asked in (("wifi", 0), ("usb", 1)):
+        phone.work.set(link=link)
+        for i in (1, 2, 3):
+            assert android.signs == 0
+            phone.go(i)
+        assert android.signs == asked
+
+
 def test_the_app_is_wiped_away(android):
     """The pen goes up first."""
     a = android
@@ -159,6 +178,7 @@ def test_no_word_of_ports(phone, android, monkeypatch):
         assert not v.test.isEnabled() and tour.wait(v.test.isEnabled, 2) and says in words(v.answer) and not flaws(w)
     v.link.options[1].click()
     assert not flaws(w) and "192.168.0.1" in words(w)
+    assert v.host.inputMethodHints() & Qt.InputMethodHint.ImhNoPredictiveText       # the phone doesn't correct an address
     v.link.options[0].click()
     v.close_it()
     w._look()

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- build_apk.py adds the version and the Android versions it is for. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.drawingrobot">
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:name="org.qtproject.qt.android.bindings.QtApplication"
+        android:label="Drawing Robot"
+        android:icon="@mipmap/icon"
+        android:theme="@style/App"
+        android:extractNativeLibs="true"
+        android:resizeableActivity="false"
+        android:enableOnBackInvokedCallback="true">
+
+        <activity
+            android:name=".Main"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The plotter's cable is put in: Android offers this app and lets it use the cable. -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb" />
+            <!-- For Qt: libmain_….so is the program, it goes on while the app isn't on the screen, and what to show until it draws. -->
+            <meta-data android:name="android.app.lib_name" android:value="main" />
+            <meta-data android:name="android.app.background_running" android:value="true" />
+            <meta-data android:name="android.app.extract_android_style" android:value="none" />
+            <meta-data android:name="android.app.splash_screen_drawable" android:resource="@drawable/start" />
+        </activity>
+
+        <service android:name=".Keeper" android:exported="false" android:foregroundServiceType="connectedDevice" />
+    </application>
+</manifest>

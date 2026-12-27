@@ -3,6 +3,7 @@ import base64
 import gzip
 import json
 import sys
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -107,6 +108,15 @@ def off(got, want, tol=.05):
     if not len(got) or not len(want):
         return float(len(got) > 0)
     return float((~close_to(want, tol, finer(got, .5).points)).mean())
+
+
+@pytest.fixture(autouse=True)
+def no_hidden_errors(monkeypatch):
+    """Qt goes on after an error in what it calls, so a test would not notice."""
+    seen = []
+    monkeypatch.setattr(sys, "excepthook", lambda *error: seen.append(error))
+    yield
+    assert not seen, "".join(traceback.format_exception(*seen[0]))
 
 
 @pytest.fixture

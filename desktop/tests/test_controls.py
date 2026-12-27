@@ -2,7 +2,7 @@
 import pytest
 import tour
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QAccessible, QColor, QWheelEvent
+from PySide6.QtGui import QAccessible, QColor, QInputMethodEvent, QInputMethodQueryEvent, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -242,6 +242,29 @@ def test_number_with_a_comma(show):
     QTest.keyClicks(n, "0,65")
     QTest.keyClick(n, K.Key_Return)
     assert got == [.65] and n.text() == "0.65\u00a0mm"
+
+
+def test_a_comma_from_a_phone(show):
+    """The number keys of a phone may only have a comma. They write into the field instead of pressing keys."""
+    n = show(Number("Pen width", .1, 5, .05, "mm", 2), 128)
+    n.setFocus()
+    n.selectAll()
+    for c in "1,25":
+        e = QInputMethodEvent()
+        e.setCommitString(c)
+        QApplication.sendEvent(n, e)
+    n.interpretText()
+    assert n.value() == 1.25
+
+
+def test_the_enter_key_of_a_phone(show):
+    """It ends the typing and closes the phone's keyboard. Qt would go on to the next part."""
+    for part in Line("Address", "192.168.0.1"), Number("Pen width", .1, 5, .05, "mm", 2):
+        show(part)
+        ask = QInputMethodQueryEvent(Qt.InputMethodQuery.ImEnterKeyType | Qt.InputMethodQuery.ImCursorPosition)
+        QApplication.sendEvent(part, ask)
+        assert ask.value(Qt.InputMethodQuery.ImEnterKeyType) == Qt.EnterKeyType.EnterKeyDone.value
+        assert isinstance(ask.value(Qt.InputMethodQuery.ImCursorPosition), int)
 
 
 def test_line(show):

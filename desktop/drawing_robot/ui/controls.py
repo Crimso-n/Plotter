@@ -6,8 +6,8 @@ the blue frame around a chosen picture; Stack makes room for that.
 """
 import re
 
-from PySide6.QtCore import QEasingCurve, QEvent, QLocale, QPointF, QRectF, QSize, QSizeF, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QFontMetricsF, QKeyEvent, QPalette, QPen, QPixmap
+from PySide6.QtCore import QEasingCurve, QEvent, QLocale, QPointF, QRectF, QSize, QSizeF, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import QFontMetricsF, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QLineEdit,
                                QListView, QProgressBar, QPushButton, QRadioButton, QScrollArea, QScroller, QScrollerProperties, QSizePolicy, QSlider,
                                QStyledItemDelegate, QWidget)
@@ -886,13 +886,22 @@ def clear(edit):
     edit.setPalette(pal)
 
 
-class Line(QLineEdit):
+class Typed:
+    """A field that is typed in. The enter key of a phone's keyboard closes the keyboard; it doesn't go on to the next part."""
+    def inputMethodQuery(self, what):
+        return Qt.EnterKeyType.EnterKeyDone.value if what == Qt.InputMethodQuery.ImEnterKeyType else super().inputMethodQuery(what)
+
+
+class Line(Typed, QLineEdit):
     """One line to type in. changed: the user is done, with the new text."""
     changed = Signal(str)
 
-    def __init__(self, name, text=""):
+    def __init__(self, name, text="", words=True):
+        """words: False for an address and the like, which a phone must not correct."""
         super().__init__(text)
         self.setAccessibleName(name)
+        if not words:
+            self.setInputMethodHints(Qt.InputMethodHint.ImhNoPredictiveText | Qt.InputMethodHint.ImhNoAutoUppercase)
         self.setFrame(False)
         self.setFont(font(15, 400, True))
         self._old = text
@@ -904,7 +913,8 @@ class Line(QLineEdit):
 
     def set(self, text):
         self._old = text
-        self.setText(text)
+        if text != self.text():             # else the cursor would jump to the end
+            self.setText(text)
 
     def _done(self):
         if self.text() != self._old:
@@ -912,7 +922,7 @@ class Line(QLineEdit):
             self.changed.emit(self._old)
 
 
-class Number(QDoubleSpinBox):
+class Number(Typed, QDoubleSpinBox):
     """A number with − and + beside it; it can be typed too."""
     changed = Signal(float)
 
@@ -934,6 +944,7 @@ class Number(QDoubleSpinBox):
         self.setKeyboardTracking(False)     # tells of the number once it is typed whole
         self._quiet = False
         self.valueChanged.connect(self._moved)
+        self.lineEdit().cursorPositionChanged.connect(self._before_unit)
         self.minus, self.plus = IconKey("minus", f"{name}: less"), IconKey("plus", f"{name}: more")
         for k, way in ((self.minus, -1), (self.plus, 1)):
             k.setAutoRepeat(True)
@@ -972,10 +983,19 @@ class Number(QDoubleSpinBox):
         if not self._quiet:
             self.changed.emit(v)
 
-    def keyPressEvent(self, e):
-        if e.text() == ",":                 # 0,65 is 0.65
-            e = QKeyEvent(e.type(), Qt.Key.Key_Period, e.modifiers(), ".")
-        super().keyPressEvent(e)
+    def _before_unit(self):
+        """Behind the unit no digit is taken, and a phone's keyboard puts the cursor there after a key that the number refuses."""
+        edit, end = self.lineEdit(), len(self.text()) - len(self.suffix())
+        if edit.cursorPosition() > end and not edit.hasSelectedText():
+            edit.setCursorPosition(end)
+
+    def validate(self, text, at):
+        return super().validate(text.replace(",", "."), at)         # 0,65 is 0.65
+
+    def focusInEvent(self, e):
+        super().focusInEvent(e)
+        if theme.touch:
+            QTimer.singleShot(0, self.selectAll)                    # what is typed takes its place; first the tap puts the cursor somewhere
 
     def wheelEvent(self, e):
         e.ignore()
@@ -1052,6 +1072,15 @@ class Select(QComboBox):
         self.opens.emit()
         self.view().setMinimumWidth(self.view().sizeHintForColumn(0) + 30)
         super().showPopup()
+
+    def mousePressEvent(self, e):
+        if not theme.touch:                 # a finger opens the list as it lifts: it may be about to scroll, and lifting would close the list again
+            super().mousePressEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        super().mouseReleaseEvent(e)
+        if theme.touch and self.rect().contains(e.position().toPoint()):
+            self.showPopup()
 
     def wheelEvent(self, e):
         e.ignore()

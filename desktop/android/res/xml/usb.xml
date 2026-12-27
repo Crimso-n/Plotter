@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <usb-device vendor-id="1155" /><!-- 0x0483: STMicroelectronics, who made the chip on the plotter's board -->
+</resources>

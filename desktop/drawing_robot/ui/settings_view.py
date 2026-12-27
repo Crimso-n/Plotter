@@ -96,7 +96,6 @@ class ColourKey(Button):
     def __init__(self, pen):
         super().__init__("")
         self.pen = pen
-        self.setAccessibleName(f"Colour of {pen.name}")
         self.setToolTip("Change the colour")
 
     def sizeHint(self):
@@ -148,7 +147,7 @@ class ColourPanel(Over):
         super().__init__(window, f"Colour of {pen.name}", panel, scrim=False)
         self.at = at
         panel.add(ColourPanel.Grid(self._pick, size))
-        self.line = Line("Colour as a number", pen.color)
+        self.line = Line("Colour as a number", pen.color, words=False)
         self.line.setMaxLength(7)
         self.line.changed.connect(self._typed)
         panel.add(Titled("Any other, as #rrggbb", Box(self.line)), 12)
@@ -163,7 +162,7 @@ class ColourPanel(Over):
             self._pick(text)
 
     def arrange(self):
-        w, h, room = self.panel.sizeHint().width(), self.panel.sizeHint().height(), self.parentWidget().room().adjusted(8, 8, -8, -8)
+        w, h, room = self.panel.sizeHint().width(), self.panel.sizeHint().height(), self.parentWidget().rect().adjusted(8, 8, -8, -8)
         x, y = min(self.at.x(), room.right() + 1 - w), min(self.at.y(), room.bottom() + 1 - h)
         self.panel.setGeometry(max(room.x(), x), max(room.y(), y), w, h)
 
@@ -196,41 +195,48 @@ class PenTable(QWidget):
         self.window_, self.rows = window, []
 
     def fill(self, settings):
-        for _, parts, _ in self.rows:
-            for w in parts:
-                w.hide()
-                w.deleteLater()
-        self.rows = []
-        kinds = list(PEN_TYPES)
-        for pen in settings.library:
-            slots = [str(i + 1) for i, k in enumerate(settings.slots) if k == pen.id]
-            colour, name = ColourKey(pen), Line(f"Name of {pen.name}", pen.name)
-            colour.clicked.connect(lambda _=False, p=pen, k=colour: self._colour(p, k))
-            name.setFont(font(15))
-            name.changed.connect(lambda text, p=pen, n=name: self._name(p, n, text))
-            kind = Select(f"Type of {pen.name}", plain=True)
-            kind.fill([PEN_TYPES[k].name for k in kinds], kinds.index(pen.type))
-            kind.changed.connect(lambda i, p=pen: self._kind(p, kinds[i]))
-            wide = Number(f"Width of {pen.name}", *WIDTH, .05, "mm", 2, short=True)
-            wide.set(pen.width)
-            wide.changed.connect(lambda v, p=pen: self._set(p, width=round(v, 2)))
-            strong = Number(f"Strength of {pen.name}", STRENGTH[0] * 100, STRENGTH[1] * 100, 5, "%")
-            strong.set(pen.strength * 100)
-            strong.changed.connect(lambda v, p=pen: self._set(p, strength=round(v / 100, 2)))
-            for n in (wide, strong):
-                n.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-            parts = [colour, Cell(name), kind, Cell(wide), Cell(strong)]
-            if not slots:
-                bin_ = IconKey("bin", f"Delete {pen.name}")
-                bin_.clicked.connect(lambda _=False, p=pen: self.remove.emit(p))
-                parts.append(bin_)
-            for w in parts:
-                w.setParent(self)
-                w.show()
-            self.rows.append((pen, parts, ", ".join(slots)))
-        self.resizeEvent(None)
-        self.updateGeometry()
+        """New rows only for other pens: a field that is tapped next must not go away because the one before has changed something."""
+        pens = [(p, ", ".join(str(i + 1) for i, k in enumerate(settings.slots) if k == p.id)) for p in settings.library]
+        if [(id(p), slots) for p, slots in pens] != [(id(p), slots) for p, _, slots in self.rows]:
+            for _, parts, _ in self.rows:
+                for w in parts:
+                    w.hide()
+                    w.deleteLater()
+            self.rows = [(p, self._row(p, bool(slots)), slots) for p, slots in pens]
+            self.resizeEvent(None)
+            self.updateGeometry()
+        for pen, (colour, name, kind, wide, strong, *bin_), _ in self.rows:
+            for w, what in ((colour, "Colour of"), (name.inner, "Name of"), (kind, "Type of"), (wide.inner, "Width of"), (strong.inner, "Strength of")):
+                w.setAccessibleName(f"{what} {pen.name}")
+            for w in bin_:
+                w.call(f"Delete {pen.name}")
+            name.inner.set(pen.name)
+            kind.setCurrentIndex(list(PEN_TYPES).index(pen.type))
+            wide.inner.set(pen.width)
+            strong.inner.set(pen.strength * 100)
         self.update()
+
+    def _row(self, pen, used):
+        colour, name, kind = ColourKey(pen), Line(""), Select("", plain=True)
+        colour.clicked.connect(lambda: self._colour(pen, colour))
+        name.setFont(font(15))
+        name.changed.connect(lambda text: self._name(pen, name, text))
+        kind.fill([t.name for t in PEN_TYPES.values()], 0)
+        kind.changed.connect(lambda i: self._kind(pen, list(PEN_TYPES)[i]))
+        wide = Number("", *WIDTH, .05, "mm", 2, short=True)
+        wide.changed.connect(lambda v: self._set(pen, width=round(v, 2)))
+        strong = Number("", STRENGTH[0] * 100, STRENGTH[1] * 100, 5, "%")
+        strong.changed.connect(lambda v: self._set(pen, strength=round(v / 100, 2)))
+        for n in (wide, strong):
+            n.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        parts = [colour, Cell(name), kind, Cell(wide), Cell(strong)]
+        if not used:
+            parts.append(IconKey("bin", ""))
+            parts[-1].clicked.connect(lambda: self.remove.emit(pen))
+        for w in parts:
+            w.setParent(self)
+            w.show()
+        return parts
 
     def _set(self, pen, **new):
         for k, v in new.items():
@@ -264,7 +270,7 @@ class PenTable(QWidget):
     def _x(self):
         w, x, out = self.width() - 17, 9.0, []
         if w < NARROW:
-            return [9, 41, 41 + round(.52 * (w - 32)), 41 + round(.77 * (w - 32)), w + 9, w + 9]
+            return [9, 41, 41 + round(.515 * (w - 32)), 41 + round(.79 * (w - 32)), w + 9, w + 9]
         for _, share in self.COLUMNS:
             out.append(round(x))
             x += w * share
@@ -345,9 +351,9 @@ class SettingsView(Over):
         self.up.setVisible(self.nav.alone and there)
         self.nav.setVisible(not (self.nav.alone and there))
         for p in self.pages:
-            p.within(self.parentWidget().room().width() if self.nav.alone else 999)
+            p.within(self.parentWidget().rect().width() if self.nav.alone else 999)
         if self.nav.alone:
-            r = self.parentWidget().room()
+            r = self.parentWidget().rect()
             x, y, w = r.x() + 24, r.y() + 10, r.width() - 48
             self.panel.setGeometry(self.rect())
             self.panel.corner = x, y
@@ -394,7 +400,7 @@ class SettingsView(Over):
             self._list_ports()
         else:
             self.cable = page.add(Text("Put the plotter’s USB cable into this phone. If the plug doesn’t fit, you need a USB adapter (OTG)."), 24)
-        self.host = Line("Address", s.host)
+        self.host = Line("Address", s.host, words=False)
         self.host.changed.connect(self._host)
         self.radio = page.add(Titled("Address", Box(self.host)), 24)
         self.radio_help = page.add(Text("On the plotter’s own network, called ESP3D, it is 192.168.0.1."), 8)
@@ -660,7 +666,7 @@ class SlotPanel(Over):
         self.close_it()
 
     def arrange(self):
-        (x, y), room = self.at(), self.parentWidget().room()
+        (x, y), room = self.at(), self.parentWidget().rect()
         rows = min(36 * len(self.list.options), max(108, room.height() - 200))
         h = 16 + 26 + 8 + 36 + 17 + rows + 8 + 36 + 12
         x, y = min(x + 12, room.right() + 1 - 296), min(max(room.y() + 8, y - h // 2), room.bottom() + 1 - h - 8)

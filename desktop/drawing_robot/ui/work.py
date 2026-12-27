@@ -293,6 +293,7 @@ class Work(QObject):
             return
         if not self.something:
             self.tracer.drop()
+            self._put_away()
             self._asked = self.drawing = None
             self.trouble = ""
             self.changed.emit()
@@ -308,6 +309,7 @@ class Work(QObject):
         if wish == self._asked:
             self.changed.emit()
             return
+        self._put_away()
         self._asked = wish
 
         def work(check):
@@ -412,6 +414,11 @@ class Work(QObject):
             self.held = self.follow.program.position(self.follow.t)[2] if self.follow.t > 0 else -1
             self.problem = problem
         self.told.emit()
+
+    def _put_away(self):
+        """Something else is drawn from now on: a job that is over was for what was there before."""
+        if self.job and not self.running and not self.looking:
+            self.job = self.plotted = self.follow = None
 
     def forget(self):
         """Back from a finished or failed job to getting ready."""

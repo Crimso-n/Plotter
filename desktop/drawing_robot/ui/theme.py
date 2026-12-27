@@ -52,7 +52,7 @@ QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::su
 LIST = BAR + """
 QComboBox {{ combobox-popup: 0; }}
 QAbstractItemView {{ background: {surface}; color: {ink}; border: 1px solid {edge}; outline: 0; padding: 4px 0; }}
-QAbstractItemView::item {{ min-height: 32px; padding: 0 11px; }}
+QAbstractItemView::item {{ min-height: {row}px; padding: 0 11px; }}
 QAbstractItemView::item:selected {{ background: {recess}; color: {ink}; }}
 """
 
@@ -77,6 +77,9 @@ def use(name):
     global now
     now, app = THEMES[name], QApplication.instance()
     QGuiApplication.styleHints().setColorScheme(Qt.ColorScheme.Dark if name == "dark" else Qt.ColorScheme.Light)    # Windows' title bar
+    if sys.platform == "android":
+        from ..link.phone import bars
+        bars(now.ground)
     pal, R = QPalette(), QPalette.ColorRole
     for role, colour in ((R.Window, now.ground), (R.WindowText, now.ink), (R.Base, now.surface), (R.AlternateBase, now.recess), (R.Text, now.ink),
                          (R.Button, now.surface), (R.ButtonText, now.ink), (R.Highlight, now.blue), (R.HighlightedText, now.on_blue),
@@ -97,7 +100,7 @@ def either(mouse, finger):
 
 
 def sheet(text):
-    return text.format(**{k: v.name() for k, v in vars(now).items() if isinstance(v, QColor)})
+    return text.format(row=either(32, 44), **{k: v.name() for k, v in vars(now).items() if isinstance(v, QColor)})
 
 
 @lru_cache(maxsize=None)

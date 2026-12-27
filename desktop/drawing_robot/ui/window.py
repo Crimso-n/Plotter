@@ -11,9 +11,9 @@ from ..core.documents import DocumentError
 from ..core.maps import MapError
 from ..core.models import ModelError
 from ..core.picture import PictureError
-from ..link import usb
+from ..link import awake, usb
 from . import theme
-from .controls import IconKey, Link, Steps, focusable
+from .controls import IconKey, Link, Select, Steps, focusable
 from .files import local, name_of, store
 from .overlay import Notice, Question, Ring
 from .settings_view import SettingsView, SlotPanel
@@ -67,7 +67,7 @@ class Window(QWidget):
     def __init__(self, work):
         super().__init__()
         self.work, self.at, self.over = work, 0, None
-        self.keyboard = 0                   # how much of the window a phone's keyboard covers, from below
+        self.keyboard = False               # whether a phone's keyboard is open; the window is shorter then
         self.setWindowTitle("Drawing Robot")
         if theme.touch:
             QApplication.setDoubleClickInterval(0)          # or Qt takes a swipe soon after a tap for one, and nothing scrolls
@@ -111,8 +111,7 @@ class Window(QWidget):
         self.image.ask_file.connect(self._ask_file)
         self.image.choices["text"].typing.cursorPositionChanged.connect(lambda: self.keyboard and self._reveal(self.focusWidget()))
         way = QApplication.inputMethod()
-        way.keyboardRectangleChanged.connect(self._typing)
-        way.visibleChanged.connect(self._typing)
+        way.visibleChanged.connect(lambda: self.show_keyboard(way.isVisible()))
         self.player.moved.connect(self._played)
         self.player.started.connect(self._clock)
         self.plot.ask_save.connect(self.save)
@@ -158,41 +157,38 @@ class Window(QWidget):
         if self.over:
             for o in self.overs():
                 o.resize(self.size())
+        if self.keyboard:
+            self._reveal(self.focusWidget())
+        for s in self.findChildren(Select):
+            if s.view().isVisible():
+                s.showPopup()               # in its new place: there is more room once the phone's keyboard has gone
 
     def overs(self):
         return [o for o in self.children() if isinstance(o, QWidget) and hasattr(o, "close_it") and not o.isHidden()]
 
-    def room(self):
-        """The part of the window that nothing of a phone covers: its bars and its keyboard."""
-        r = self.contentsRect()
-        return r.adjusted(0, 0, 0, min(0, self.height() - self.keyboard - r.bottom() - 1))
-
-    def _typing(self):
-        """The phone's keyboard opens or closes."""
-        way = QApplication.inputMethod()
-        r = way.keyboardRectangle()
-        points = self.devicePixelRatio() if r.width() > 1.05 * self.width() else 1      # Android counts the points of the screen
-        self.show_keyboard(round(r.height() / points) if way.isVisible() else 0)
-
-    def show_keyboard(self, high):
-        if theme.touch and high != self.keyboard:
-            self.keyboard = high
-            self.arrange()
-            for o in self.overs():
-                o.arrange()
+    def show_keyboard(self, is_open):
+        if not theme.touch or is_open == self.keyboard:
+            return
+        self.keyboard, bar = is_open, self.pages[self.at].scroll.verticalScrollBar()
+        if is_open:
+            self._before = bar, bar.value()
+        self.arrange()
+        if is_open:
             self._reveal(self.focusWidget())
+        else:
+            self._before[0].setValue(self._before[1])       # the column goes back to where it was
 
     @property
     def narrow(self):
         """On a phone the sheet is above the column, not beside it."""
-        return self.width() < min(self.height(), SMALLEST[0])
+        return self.width() < 600
 
     def arrange(self):
         (self._above if self.narrow else self._beside)()
 
     def _above(self):
         """The steps, the sheet and the column under each other. The sheet has the same place on every step here too."""
-        page, r = self.pages[self.at], self.room()
+        page, r = self.pages[self.at], self.rect()
         x, y, w, end = r.x(), r.y(), r.width(), r.bottom() + 1
         for part in (page.mid, page.foot):
             part.wide = w - 48
@@ -260,6 +256,8 @@ class Window(QWidget):
             page.strip.setGeometry(COLUMN + round(a), high - 71, round(b2) - round(a), 48)
 
     def event(self, e):
+        if e.type() == e.Type.PlatformSurface and self.isVisible():
+            return True                                     # a phone takes away what the window is painted on while it isn't seen, not the window
         if e.type() == e.Type.LayoutRequest:
             self.arrange()
         return super().event(e)
@@ -312,6 +310,8 @@ class Window(QWidget):
         if i == 3 and old is not page:
             self.work.attach()
             self._look()
+            if self.work.settings.link == "usb":
+                awake.before()
         self.arrange()
         self._changed()
         self.update()

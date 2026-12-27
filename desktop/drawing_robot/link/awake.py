@@ -16,6 +16,13 @@ def awake(stop):
         _stay(None)
 
 
+def before():
+    """Before a drawing over the cable: a phone asks once whether the program may show that it goes on. During one that would lie over Stop."""
+    if sys.platform == "android":
+        from .phone import ask_for_sign
+        ask_for_sign()
+
+
 def _stay(stop):
     if sys.platform == "win32":             # it counts this for the thread that asks
         ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(CONTINUOUS | SYSTEM if stop else CONTINUOUS))

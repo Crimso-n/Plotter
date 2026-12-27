@@ -9,27 +9,12 @@ from pathlib import Path
 
 from PyInstaller.utils.win32 import versioninfo as vi
 
-HERE = Path(SPECPATH)
-VERSION = re.search(r'__version__ = "([\d.]+)"', (HERE / "drawing_robot" / "__init__.py").read_text("utf8"))[1]
+sys.path.insert(0, SPECPATH)
+from packing import HERE, VERSION, licences
 
 
-def licences():
-    """One text file with the licences of everything in the .exe that others made."""
-    def of(package):
-        return next(Path(f.locate()) for f in distribution(package).files if f.name.startswith("LICENSE") and "dist-info" in str(f))
-    parts = [
-        ("Qt 6 and PySide6, https://www.qt.io\nUnder the GNU Lesser General Public License, version 3. The program uses them as separate files (.dll and .pyd), "
-         "so they can be exchanged; how to build it is in https://github.com/Crimso-n/Plotter", [HERE / "licences/LGPL-3.txt", HERE / "licences/GPL-3.txt"]),
-        ("The letters of the window: Saira", [HERE.parent / "docs/Saira-OFL.txt"]),
-        ("The handwriting: EMS Felix and EMS Allure", [HERE.parent / "docs/fonts-OFL.txt"]),
-        ("Python, https://www.python.org", [Path(sys.base_prefix) / "LICENSE.txt"]), ("NumPy, https://numpy.org", [of("numpy")]),
-        ("Pillow, https://python-pillow.github.io", [of("pillow")]), ("pySerial, https://github.com/pyserial/pyserial", [HERE / "licences/pyserial.txt"])]
-    out = Path(workpath) / "licences.txt"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    line = "=" * 78
-    out.write_text("Drawing Robot is made with the work of others. Thank you.\n\n" + "\n\n".join(
-        f"{line}\n{head}\n{line}\n\n" + "\n\n".join(p.read_text("utf8") for p in files) for head, files in parts), "utf8")
-    return str(out)
+def licence(package):
+    return next(Path(f.locate()) for f in distribution(package).files if f.name.startswith("LICENSE") and "dist-info" in str(f))
 
 
 def version():
@@ -43,8 +28,11 @@ def version():
 SPARE = re.compile(r"opengl32sw|d3dcompiler|qt6(network|opengl|pdf|qml|quick|virtual)|qtnetwork|translations|plugins.(imageformats|iconengines|styles|tls|network|"
                    r"platforminput|generic)|qdirect2d|qminimal|qoffscreen|_avif", re.I)
 
+texts = licences(Path(workpath) / "licences.txt", ".dll and .pyd", [
+    ("Python, https://www.python.org", [Path(sys.base_prefix) / "LICENSE.txt"]), ("NumPy, https://numpy.org", [licence("numpy")]),
+    ("Pillow, https://python-pillow.github.io", [licence("pillow")]), ("pySerial, https://github.com/pyserial/pyserial", [HERE / "licences/pyserial.txt"])])
 a = Analysis([str(HERE / "run.py")], pathex=[str(HERE)],
-             datas=[(str(HERE / "drawing_robot" / "assets"), "drawing_robot/assets"), (licences(), "drawing_robot/assets")],
+             datas=[(str(HERE / "drawing_robot" / "assets"), "drawing_robot/assets"), (texts, "drawing_robot/assets")],
              hiddenimports=["secrets"],                     # numpy.random asks for it from compiled code, where PyInstaller cannot see it
              excludes=["tkinter", "unittest", "pydoc", "doctest", "sqlite3", "ssl", "_ssl", "_hashlib", "PySide6.QtNetwork", "PIL.ImageTk", "PIL.ImageQt", "PIL.AvifImagePlugin", "setuptools",
                        "pytest"])

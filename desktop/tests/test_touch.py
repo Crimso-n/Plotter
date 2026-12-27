@@ -1,10 +1,16 @@
 """The program on a phone: fingers instead of a mouse, the phone's keyboard and its way back."""
+from types import SimpleNamespace
+
 import pytest
 import tour
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt
+from PySide6.QtGui import QInputMethodEvent, QTextCursor, QWindow
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from test_window import drawn, flaws, photo
+
+from drawing_robot.ui import sources
+from drawing_robot.ui.controls import Number
 
 P = QPoint
 
@@ -182,6 +188,12 @@ def test_drag_a_shape_and_a_model(phone):
     assert w.work.turn[2] > turn[2] + 20 and w.work.turn[0] == turn[0] and not s._moved
 
 
+def keyboard(w, high):
+    """The phone's keyboard opens or closes, and the phone makes the window shorter."""
+    w.show_keyboard(high > 0)
+    w.resize(360, 640 - high)
+
+
 def test_the_keyboard(phone):
     w = phone
     w.image.tabs.options[1].click()
@@ -193,7 +205,7 @@ def test_the_keyboard(phone):
     at = field.viewport().mapFrom(w, before.center())
     finger(w, field.viewport(), at, reveal=False)
     assert QApplication.focusWidget() is field
-    w.show_keyboard(260)
+    keyboard(w, 260)
     seen = w.image.scroll.geometry()
     assert not w.sheet.isVisible() and not w.image.next.isVisible() and seen.top() < before.top() and seen.bottom() == 640 - 260 - 1
     cursor = lambda: field.viewport().mapTo(w, field.cursorRect().center()).y()
@@ -202,8 +214,26 @@ def test_the_keyboard(phone):
     QTest.keyClicks(field, " and one more")
     tour.wait(most=.02)
     assert seen.top() < cursor() < seen.bottom()            # it follows what is typed
-    w.show_keyboard(0)
+    keyboard(w, 0)
     assert w.sheet.isVisible() and w.image.next.isVisible() and w.image.scroll.geometry() == before
+    assert w.image.scroll.verticalScrollBar().value() == 300
+
+
+def test_a_second_keyboard(phone, monkeypatch):
+    """The phone's own keyboard keeps the word that is being typed to itself until it is finished. Keys from another one come after it."""
+    phone.image.tabs.options[1].click()
+    field = phone.image.choices["text"].typing
+
+    def commit():
+        done = QInputMethodEvent()
+        done.setCommitString("plo")
+        QApplication.sendEvent(field, done)
+    monkeypatch.setattr(sources, "QApplication", SimpleNamespace(inputMethod=lambda: SimpleNamespace(commit=commit)), raising=False)
+    field.setPlainText("Hello ")
+    field.moveCursor(QTextCursor.MoveOperation.End)
+    QApplication.sendEvent(field, QInputMethodEvent("plo", []))
+    QTest.keyClick(field, Qt.Key.Key_T)
+    assert field.toPlainText() == "Hello plot"
 
 
 def test_the_keyboard_in_the_settings(phone):
@@ -211,11 +241,56 @@ def test_the_keyboard_in_the_settings(phone):
     w.settings(3)
     field = w.over.pages[3].findChildren(type(w.over.pages[3].parts[0][0].control.inner))[-1]
     field.setFocus()
-    w.show_keyboard(300)
+    keyboard(w, 300)
     at = field.mapTo(w, field.rect().center()).y()
     assert 0 < at < 340 and w.over.scrolls[3].geometry().bottom() < 340
-    w.show_keyboard(0)
+    keyboard(w, 0)
     assert w.over.scrolls[3].geometry().bottom() == 639
+
+
+def on_keyboard(text):
+    """Keys of the phone's own keyboard. Android puts the cursor behind each one, also if the field didn't take it."""
+    for k in text:
+        field, what = QApplication.focusObject(), Qt.InputMethodQuery
+        at = min(field.inputMethodQuery(what.ImCursorPosition), field.inputMethodQuery(what.ImAnchorPosition)) + 1
+        key = QInputMethodEvent()
+        key.setCommitString(k)
+        for e in key, QInputMethodEvent("", [QInputMethodEvent.Attribute(QInputMethodEvent.AttributeType.Selection, at, 0)]):
+            QApplication.sendEvent(field, e)
+
+
+def test_a_number_and_a_list(phone):
+    """What is typed takes the place of the number that was tapped. The longest words and numbers fit, and a list has room for a finger."""
+    w, pen = phone, phone.work.settings.library[0]
+    pen.type, pen.width, pen.strength = "cpencil", 2.55, 1
+    w.settings(1)
+    kind, wide = w.over.table.rows[0][1][2], w.over.table.rows[0][1][3].inner
+    assert not flaws(w)
+    finger(w, wide, wide.rect().center())
+    on_keyboard("0,,65")
+    finger(w, kind, kind.rect().center())
+    assert pen.width == .65 and not flaws(w)
+    assert kind.view().isVisible() and kind.view().visualRect(kind.model().index(1, 0)).height() >= 44
+    opened = []
+    kind.opens.connect(lambda: opened.append(1))
+    w.resize(360, 600)                                      # the keyboard went away only now: the list may have been squeezed
+    tour.wait(most=.02)
+    assert opened and kind.view().isVisible()
+    kind.hidePopup()
+    finger(w, kind, kind.rect().center(), kind.rect().center() - P(0, 90), rest=.2)
+    assert not kind.view().isVisible()                      # it was a swipe
+
+
+def test_closing_the_settings_while_typing(phone):
+    w = phone
+    w.focusWidget().clearFocus()                            # as after the start: nothing to go back to
+    w.settings(5)
+    field = w.over.pages[5].findChild(Number)
+    finger(w, field, field.rect().center())
+    keyboard(w, 300)
+    finger(w, w.over.shut, w.over.shut.rect().center(), reveal=False)
+    keyboard(w, 0)
+    assert not w.over and not w.ring.isVisible()
 
 
 def test_the_way_back(phone):
@@ -242,6 +317,43 @@ def test_the_way_back(phone):
         assert w.at == at
     w.open(photo("another.png"))
     assert w.at == 0
+
+
+class HandOn(QObject):
+    """Python can't make the events that tell a window that it loses or gets what it is painted on. So another window loses it."""
+    def __init__(self, to):
+        super().__init__()
+        self.to, self.other = to, QWindow()
+        self.other.installEventFilter(self)
+
+    def eventFilter(self, _, e):
+        if e.type() == QEvent.Type.PlatformSurface:
+            QApplication.sendEvent(self.to, e)
+        return False
+
+
+def test_back_from_another_app(phone):
+    """The phone takes away what an app paints on while it is not seen. What changed meanwhile must show when it is back."""
+    w, screen = phone, HandOn(phone.windowHandle())
+    screen.other.create()
+    drawn(w)
+    w.go(2)
+    w.player.play(False)
+    shown = lambda: (tour.wait(most=.05), w.screen().grabWindow(w.winId()).toImage())[1]
+    before, (pens, _) = shown(), w.work.order()
+    assert before == w.grab().toImage()
+    screen.other.destroy()
+    w.preview.order.show_pens(pens, len(pens) - 1)
+    screen.other.create()
+    assert before != shown() == w.grab().toImage()
+    w.settings(4)
+    fields = w.over.pages[4].findChildren(Number)
+    finger(w, fields[0], fields[0].rect().center())
+    assert w.isActiveWindow() and w.ring.isVisible()        # it still knows that it has the keyboard, and takes what is typed
+    fields[0].selectAll()
+    QTest.keyClicks(fields[0], "55")
+    finger(w, fields[1], fields[1].rect().center())
+    assert w.work.settings.draw_speed == 55
 
 
 def test_nothing_stays_lit_under_a_finger(phone):

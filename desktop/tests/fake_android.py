@@ -42,12 +42,13 @@ class Phone:
         self.across, self.held, self.focus, self.allowed, self.asks = across, None, True, True, "yes"
         self.boards, self.marlin, self.told, self.claimed, self.open = [Device(Part(0, 3, [IN]))], None, [], 0, False     # a mouse is there too
         self.awake, self.closing, self.left, self.networks, self.net = False, None, [], ["mobile", "gone", "vpn", "home"], "free"
+        self.signs = 0
         self.jnius = ModuleType("jnius")
         self.jnius.__dict__.update(JavaException=JavaException, PythonJavaClass=object, java_method=lambda _: lambda f: f, autoclass=self.find,
                                    detach=lambda: self.left.append(threading.current_thread().name))
 
     def find(self, name):
-        return {"org.kivy.android.PythonActivity": N(mActivity=self), "org.drawingrobot.Keeper": N(start=self.keep, stop=lambda: self.keep(None, None)),
+        return {"org.drawingrobot.Main": N(here=self), "org.drawingrobot.Keeper": N(start=self.keep, stop=lambda: self.keep(None, None)),
                 "android.content.Intent": Intent, "android.app.PendingIntent": N(FLAG_IMMUTABLE=1 << 26, getBroadcast=lambda app, n, what, flags: (what, flags))}[name]
 
     def keep(self, app, closing):
@@ -56,6 +57,8 @@ class Phone:
     # what Android's object for the app can do
     def getResources(self): return N(getConfiguration=lambda: N(smallestScreenWidthDp=self.across))
     def setRequestedOrientation(self, way): self.held = way
+    def bars(self, colour): self.ground = colour
+    def askForSign(self): self.signs += 1
     def getPackageName(self): return "org.drawingrobot"
     def hasWindowFocus(self): return self.focus
     def getSystemService(self, name): return self                       # it is all of them itself

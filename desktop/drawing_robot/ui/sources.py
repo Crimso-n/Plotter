@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QFontMetricsF, QImage, QPalette, QPixmap
-from PySide6.QtWidgets import QPlainTextEdit, QWidget
+from PySide6.QtWidgets import QApplication, QPlainTextEdit, QWidget
 
 from ..core import maps, models, shapes
 from ..core.hand import GAP, SIZE
@@ -183,6 +183,11 @@ class Typing(QPlainTextEdit):
         self.setTabChangesFocus(True)
         self.document().setDocumentMargin(0)
         self.restyle()
+
+    def keyPressEvent(self, e):
+        if theme.touch:
+            QApplication.inputMethod().commit()             # its own keyboard may be in the middle of a word when keys come from another
+        super().keyPressEvent(e)
 
     def restyle(self):
         pal = QPalette(self.palette())

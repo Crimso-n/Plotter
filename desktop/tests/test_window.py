@@ -541,6 +541,26 @@ def test_plot_pause_go_on_and_finish(win):
     assert win.at == 0 and win.work.job is None
 
 
+@pytest.mark.parametrize("stopped", [True, False])
+def test_another_drawing_after_one_that_is_over(win, stopped):
+    """The last step shows the new one, not the one that was plotted."""
+    drawn(win)
+    win.plug.put_in(fast=5000)
+    win.go(3)
+    win.plot.begin.click()
+    assert tour.wait(lambda: win.work.job.state == "drawing" and win.work.follow.t > 5)
+    if stopped:
+        win.work.job.stop()
+    assert tour.wait(lambda: not win.work.running, 30) and win.sheet.drawing is win.work.plotted
+    before, held = win.work.drawing, win.work.held
+    win.go(1)
+    win.style_.choices["picture"].styles.options[3].click()
+    assert tour.wait(tour.finished(win.work)) and win.work.drawing is not before
+    win.go(3)
+    assert win.sheet.drawing is win.work.drawing and "Get the plotter ready" in words(win) and win.plot.begin.isVisible()
+    assert win.work.held == held and ("back in slot" in words(win)) == stopped        # the pen is still where it was
+
+
 def test_stop_asks_first_and_says_which_pen_is_left(win):
     g = drawn(win)
     m = win.plug.put_in(fast=500)
@@ -737,6 +757,25 @@ def test_pens(win):
     assert len(win.over.table.rows[2][1]) == 6              # the one it took the place of can
     win.over.table.rows[2][1][5].click()
     assert [p.name for p in s.library] == ["Cyan", "Magenta", "Black", "Ruby"]
+
+
+def test_from_one_field_of_a_pen_to_the_next(win):
+    """What was changed is taken when the next field is clicked, and that one stays there to be typed in."""
+    win.settings(1)
+    s, rows = win.work.settings, win.over.table.rows
+    name, wide, strong = (rows[1][1][i].inner for i in (1, 3, 4))
+    name.setFocus()
+    for field, text, after in ((name, "Pink", wide), (wide, ".7", strong), (strong, "60", name)):
+        field.selectAll()
+        QTest.keyClicks(field, text)
+        QTest.mouseClick(after if after is name else after.lineEdit(), Qt.MouseButton.LeftButton)
+        assert after.hasFocus()
+    assert (s.library[1].name, s.library[1].width, s.library[1].strength) == ("Pink", .7, .6) and win.over.table.rows is rows
+    assert (name.text(), wide.value(), wide.accessibleName()) == ("Pink", .7, "Width of Pink")
+    kind = rows[1][1][2]
+    kind.setCurrentIndex(2)
+    kind.activated.emit(2)
+    assert (wide.value(), strong.value()) == (1, 85)        # those of a marker
 
 
 def test_swapping_two_pens_and_switching_one_off(win):

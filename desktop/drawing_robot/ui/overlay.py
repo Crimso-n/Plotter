@@ -1,6 +1,7 @@
 """What lies over the window: the ring around the part that has the keyboard, questions, and small panels."""
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
 from PySide6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QScrollArea, QTextEdit, QWidget
+from shiboken6 import isValid
 
 from . import theme
 from .controls import Key, Row, Stack, Text, clear, flick, focusable, size_of, still
@@ -22,7 +23,7 @@ class Ring(QWidget):
     def _moved(self, _, new):
         if QApplication.mouseButtons() != Qt.MouseButton.NoButton:
             Ring.keys = False
-        for w in self._watched:
+        for w in filter(isValid, self._watched):            # some may be gone, with the settings they were in
             w.removeEventFilter(self)
         self.on, self._watched = None, []
         if new not in (None, self.window()) and self.window().isAncestorOf(new) and (Ring.keys or isinstance(new, (QLineEdit, QPlainTextEdit)) or hasattr(new, "ring")):
@@ -125,7 +126,7 @@ class Over(QWidget):
 
     def arrange(self):
         """In the middle."""
-        room = self.parentWidget().room()
+        room = self.parentWidget().rect()
         if isinstance(self.panel, Stack):
             self.panel.within(room.width() - 32)
         w, h = min(self.panel.sizeHint().width(), room.width() - 32), min(size_of(self.panel, 0), room.height() - 32)
@@ -178,7 +179,7 @@ class Reading(Over):
         still(self.page)
 
     def arrange(self):
-        r = self.parentWidget().room().adjusted(8, 8, -8, -8)
+        r = self.parentWidget().rect().adjusted(8, 8, -8, -8)
         self.panel.setGeometry(r)
         self.head.setGeometry(16, 16, r.width() - 32, 28)
         self.page.setGeometry(12, 52, r.width() - 24, r.height() - 120)

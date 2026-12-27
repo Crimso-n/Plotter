@@ -16,13 +16,13 @@ SETTINGS, DATA = 2, 10          # what a part of a USB device is for: here the t
 WIFI, VPN = 1, 4                # Android's numbers for kinds of networks
 PORTRAIT, LANDSCAPE = 1, 6      # and for the ways to hold it
 WIDE = 360                      # a phone's window is this wide; tablets get the one for computers
-app = keeper = closing = None    # Android's object for the app, the Java class that keeps it going, and what that calls at the end
+app = keeper = closing = None    # the app's screen and what keeps it going (android/java in the build), and what that calls at the end
 
 
 def start():
     """Before Qt starts."""
     global app, keeper, closing
-    app = autoclass("org.kivy.android.PythonActivity").mActivity
+    app = autoclass("org.drawingrobot.Main").here
     keeper, closing = autoclass("org.drawingrobot.Keeper"), Closing()
     across = app.getResources().getConfiguration().smallestScreenWidthDp
     if across < 600:
@@ -36,6 +36,10 @@ def start():
         finally:
             detach()            # Android ends the whole program when a thread that has spoken to Java just stops
     threading.Thread.run = run_and_leave
+
+
+def bars(colour):
+    app.bars(colour.rgb() - 2 ** 32)                        # Java's whole numbers have a sign
 
 
 # ---------- the cable
@@ -174,6 +178,11 @@ def keep_going(stop):
         keeper.start(app, closing)
     else:
         keeper.stop()
+
+
+def ask_for_sign():
+    """From Android 13 on the phone shows that only if the person allows it."""
+    app.askForSign()
 
 
 def use_wifi():
