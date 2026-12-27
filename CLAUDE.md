@@ -3,8 +3,8 @@
 Read this first. It replaces rereading old chats. README.md has wiring, flashing and first-run checks.
 
 ## What this is
-A home-built A3 (420×297) pen plotter, plus the two apps that drive it: a program for Windows in Python (`desktop/`, the owner's main one since December 2026)
-and the web page it grew from (`app/`, kept for the phone). New features go into the Windows program.
+A home-built A3 (420×297) pen plotter, plus what drives it: a program in Python for Windows and Android phones (`desktop/`, the owner's main one since December 2026)
+and the web page it grew from (`app/`). New features go into the program.
 - **Mechanics** (printed by the owner, as in the 3D build guide):
   - X on two 500 mm, 12 mm rods along the long edges.
   - Y on a 382 mm Tuli 30×30 U8 beam (8 mm flat-lip slot) with POM wheels; the rods carry the beam.
@@ -19,7 +19,7 @@ and the web page it grew from (`app/`, kept for the phone). New features go into
 ## Layout
 | Path | What |
 |---|---|
-| `desktop/` | The Windows program: Python 3.12, PySide6, packed as one `.exe`. See "The Windows program" below. |
+| `desktop/` | The program in Python with PySide6, packed as one `.exe` for Windows and one `.apk` for Android. See "The Windows program" and "The program on a phone" below. |
 | `app/Drawing-Robot.html` | The page: the owner's Drawing Robot app, redesigned. Single offline HTML file, vanilla JS in one IIFE. Makes the Marlin G-code and sends it over ESP3D or USB. |
 | `tests/` | Node + Playwright tests of the page. `harness.js` injects a `window.__t` hook. `mock-esp3d.js` fakes the ESP3D HTTP API. |
 | `firmware/marlin/` | `make_config.py` patches the official *Ender-3 / BTT SKR Mini E3 3.0* example. Built `firmware.bin` is included. |
@@ -61,9 +61,10 @@ Same four steps, settings, styles and pen moves as the page. It draws by itself 
   - what is drawn: `picture`, `hand` (handwriting) with `documents` (.docx, .txt), `models` (STL, OBJ), `maps` (GPX, KML, KMZ, TCX), `shapes`
   - how: `styles.trace()` (Contour, Pixel, Circles), `ink` (Line art), `notes`; helpers `masks`, `parts`, `heights`, `lines`. `Lines` is one packed array of points
   - the plotter: `pens`, `sheet` (paper on the bed), `settings` (limits and choices), `program` (G-code and its times), `arcs`, `motion`
-- `link/`: `usb` (pyserial, COM5 at 115200, counts `ok`s), `wifi` (ESP3D), `follow` (moves the pen on the screen between two answers), `awake` (no sleep while it plots).
+- `link/`: `usb` (COM5 at 115200, counts `ok`s; its ports come from `ports`, with pyserial, or on a phone from `phone`), `wifi` (ESP3D), `job` (what both have in common),
+  `follow` (moves the pen on the screen between two answers), `awake` (no sleep while it plots).
 - `ui/`: `window`, `sheet_view` (the plotter from above), `steps` (the four pages), `sources` (what each kind of thing to draw shows on Image and Style), `settings_view`,
-  `work` (what is being drawn, and the job), `worker` (the thread that traces), and the look: `theme`, `controls`, `overlay`.
+  `work` (what is being drawn, and the job), `worker` (the thread that traces), `files` (a phone hands out addresses instead of paths), and the look: `theme`, `controls`, `overlay`.
 
 **Rules of the design** (approved by the owner; the 8 UI skills and the Scriber design system are behind it):
 - The sheet never moves: the same place on every step. Only the paper's contents and the left column (320 px) change.
@@ -82,7 +83,7 @@ Same four steps, settings, styles and pen moves as the page. It draws by itself 
 **Compared with the page:** `tests/record.js` runs the page and saves what it makes in `tests/fixtures/`; the Python tests compare with that. Different on purpose:
 time estimates, broken Contour outlines mended, lines cut at the paper's edge, cleaner slices, reliefs, moiré and maps, dashes and dots suited to the pen in Shapes.
 
-**Tests** (437, about 50 s with 4 at a time; `pip install pytest pytest-xdist`), run in `desktop/`:
+**Tests** (479, about 50 s with 4 at a time; `pip install pytest pytest-xdist`), run in `desktop/`:
 ```bash
 QT_QPA_PLATFORM=offscreen python -m pytest -q -n 4 --dist worksteal tests
 ```
@@ -90,7 +91,27 @@ QT_QPA_PLATFORM=offscreen python -m pytest -q -n 4 --dist worksteal tests
 
 **The `.exe`:** `desktop/build_exe.sh` on Linux with Wine, or PyInstaller with `drawing_robot.spec` on Windows (README). Then `python tests/exe_test.py FOLDER` clicks through it,
 plots on a pretend COM5 and compares the drawing. The `.exe` isn't in git: send it to the owner. The versions in `requirements.txt` are the newest that also run in Wine 9;
-test the `.exe` again after changing them. `licences.txt` is packed with it (Qt is LGPL) and opens from Settings → This app.
+test the `.exe` again after changing them. `licences.txt` is packed with it (Qt is LGPL, `packing.py`) and opens from Settings → This app.
+
+## The program on a phone
+The same code with fingers instead of a mouse. `theme.touch` is on then (`theme.either(mouse, finger)` picks a size or a text), and `Window.narrow` (under 600 px wide) puts the sheet
+at the top and the column below it. The design rules are the same. Phones are 360 px wide upright (`QT_SCALE_FACTOR`), tablets get the PC's layout. Tests: `tour.as_phone(True)`,
+the `phone` fixture, `finger()` and `on_keyboard()` in `tests/test_touch.py`, and `tests/fake_android.py`, a pretend Android for `link/phone.py`.
+
+**What Android does differently** (each one was a fault once and has a test):
+- The keyboard makes the window shorter; the window only knows `keyboard` (open or not) and then shows the column alone.
+- Android takes away what the window is painted on while another app is in front. `Window.event` keeps that from Qt, which would forget what changed and that it has the keyboard.
+- Half a word can be in the keyboard only (`inputMethod().commit()`). A key that a field refuses still moves the cursor.
+- A finger stays about 150 ms. A list opens as it lifts (`Select`), or it would close it again.
+- Files come as `content://…`, and there are no COM ports: `usb.system.NAMED` is off.
+
+**Over the cable** the phone feeds the plotter. `Keeper` (Java) shows the sign "The plotter is drawing" and keeps the app going with the screen off; when the app is wiped away it stops the
+drawing and waits until the pen is up. A thread that spoke to Java has to call `detach()` (`phone.start()` sees to it).
+
+**The `.apk`:** `build_apk.py` (Linux, Python 3.14) needs no other tools like Buildozer: it fetches ready parts with fixed checksums into `.build/apk`, compiles Pillow and `android/main.c`, and packs.
+Java (`android/java`: `Main`, `Keeper`) → Qt → `main.c` → Python 3.14 → `drawing_robot.app.main()`. Its PySide6 is newer than the PC's, so run the tests with both.
+`android/debug.keystore` signs it: Android only installs an update with the same key, so keep that file; its password is no secret. Raise `__version__` for a new version.
+The `.apk` isn't in git either. `tests/phone/README.md` tells how to try it on a simulated phone, also with a pretend plotter on its USB cable.
 
 ## The page: internals worth knowing
 **Steps and navigation:**
@@ -152,11 +173,13 @@ Every failure has its own user-facing message, and the tests assert those messag
 - After a change to the page's G-code or tracing: `node desktop/tests/record.js`, then the Python tests.
 - Bug fixes use TDD: write a failing test, then make it pass.
 - Repo is `Crimso-n/Plotter` (public); work goes to `main`. Build sources (Marlin, ESP3D clones) live outside the repo; `.build/` is gitignored.
-- After a change send the finished file in the chat (`Drawing Robot.exe`, or the page), commit and push.
+- After a change send the finished file in the chat (`Drawing Robot.exe` and `Drawing Robot.apk`, or the page), commit and push.
 - The owner likes short, plain answers.
 
 ## Known leftovers (not done yet)
 **The Windows program:** tested in Wine and against a pretend plotter only, not yet on the owner's PC. There the list of COM ports needs a look first.
+
+**The Android app:** tried on simulated phones with Android 10 and 15, the cable with a pretend plotter. Not yet on a real phone; there the USB cable needs a look first.
 
 **Tests of the page:**
 - No test for missing-F.

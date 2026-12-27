@@ -4,7 +4,7 @@
     python3.14 build_apk.py x86_64     for a simulated phone on a PC
 
 Needs Python 3.14 (what it compiles goes into the app), Java 17 or newer (JDK), cmake, ninja, nasm and unzip. The first run fetches the
-parts others made into ../.build/apk (3 GB): Python, NumPy, PyJNIus and Qt come ready for Android, Pillow is compiled. Java starts the
+parts others made into ../.build/apk (4 GB): Python, NumPy, PyJNIus and Qt come ready for Android, Pillow is compiled. Java starts the
 app (android/java), android/main.c starts Python, and the rest is the same program as on Windows.
 """
 import compileall

@@ -5,7 +5,8 @@
 | BTT SKR Mini E3 V3.0 | Marlin 2.1.2.5, XY only, pen-lift servo, `firmware/marlin/firmware.bin` |
 | Seeed XIAO ESP32-S3 | ESP3D 3.0 Wi-Fi bridge, `firmware/esp3d/esp3d-xiao-esp32s3-merged-dio.bin` |
 | Your Windows PC | `Drawing Robot.exe`, the program in `desktop/` (Python): sends over the USB cable or Wi-Fi |
-| Your phone | `app/Drawing-Robot.html`, the same four steps as a web page |
+| Your Android phone | `Drawing Robot.apk`, the same program as an app |
+| Any other phone | `app/Drawing-Robot.html`, the same four steps as a web page |
 
 ## Machine layout the firmware expects
 
@@ -125,6 +126,27 @@ python -m PyInstaller --noconfirm drawing_robot.spec
 On Linux `desktop/build_exe.sh` does the same with Wine.
 
 **Tests:** `python -m pytest tests` in `desktop`. On Linux put `QT_QPA_PLATFORM=offscreen` before it, so that no window opens.
+
+## The app for Android phones
+
+`Drawing Robot.apk` is the same program, laid out for a phone: the sheet at the top, and below it what you choose. It needs Android 10 or newer (64 bit).
+
+**Install it:** put the file on the phone and tap it there. It isn't from the Play Store, so the phone asks whether you allow apps from this source, and Play Protect may
+ask too. A newer version goes over the old one and keeps your settings.
+
+- **USB cable:** the plotter's cable needs a USB-C adapter (OTG) to fit into the phone. Put it in and tap **OK** when the phone asks about the USB device. The phone
+  sends the drawing line by line, so the cable has to stay in until it is done. Meanwhile you can use other apps or switch the screen off. Don't wipe the app away: the
+  pen goes up then and the drawing ends.
+- **Wi-Fi:** the same as on the PC. The plotter draws by itself and doesn't need the phone.
+- Before the first drawing over the cable, Android 13 and newer ask whether the app may send notifications. It is for one sign, *The plotter is drawing*.
+- Two fingers or a double tap zoom the sheet, one finger moves it. The phone's **Back** goes one step back.
+
+**Build it** on Linux, into `desktop/dist` (what it needs is at the top of the file; the first time it downloads 1 GB and takes 4 GB of disk):
+
+```bash
+cd desktop
+python3.14 build_apk.py
+```
 
 ## Drawing workflow (the page)
 
