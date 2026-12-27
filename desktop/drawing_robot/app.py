@@ -33,6 +33,9 @@ def note(kind, error, trace):
 
 def main(args=None):
     args = sys.argv if args is None else args
+    if sys.platform == "android":
+        from .link import phone
+        phone.start()
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(args[:1])
     app.setApplicationName("Drawing Robot")

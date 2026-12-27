@@ -1,8 +1,8 @@
 """What the column shows for each kind of thing to draw: on the Image step what it is, on the Style step how it is drawn."""
 from dataclasses import replace
 
-from PySide6.QtCore import QSize, QTimer
-from PySide6.QtGui import QImage, QPalette, QPixmap
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QFontMetricsF, QImage, QPalette, QPixmap
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
 
 from ..core import maps, models, shapes
@@ -11,7 +11,7 @@ from ..core.picture import ASSETS, samples
 from ..core.styles import DETAIL
 from . import theme
 from .controls import NONE, Key, Link, Number, Pager, PenDots, Row, Rows, Segments, Slider, Text, Thumbs, Tile, Titled, Toggle
-from .theme import box, font, painting
+from .theme import box, either, font, painting
 
 
 def unit(unit, places=None, plus=""):
@@ -75,6 +75,10 @@ class Part:
         (self.more if more else self.less).append((part, gap, fit))
         return part
 
+    def drop_too(self):
+        if not theme.touch:
+            self.add(Text("Or drop one on the sheet."), 8)
+
     def slider(self, key, name, low, high, step, show, ticks=0, gap=16, more=False):
         s = self.bound[key] = self.add(Slider(name, low, high, step, show, ticks), gap, more=more)
         s.changed.connect(lambda: self.set(**{key: s.value}))
@@ -107,7 +111,7 @@ class PictureChoice(Part):
     def build(self):
         self.open = self.add(Key("Open a picture…", icon="open"), 24)
         self.open.clicked.connect(lambda: self.ask(*self.FILES))
-        self.add(Text("Or drop one on the sheet."), 8)
+        self.drop_too()
         self.add(Text("Samples", "label"), 24)
         self.thumbs = self.add(Thumbs("Samples", [(p.name, thumb(p)) for p in samples()]), 8)
         self.thumbs.changed.connect(self.work.show_sample)
@@ -175,7 +179,7 @@ class Typing(QPlainTextEdit):
         super().__init__()
         self.setAccessibleName(name)
         self.setFrameShape(QPlainTextEdit.Shape.NoFrame)
-        self.setFont(font(13, 400))
+        self.setFont(font(either(13, 15), 400))
         self.setTabChangesFocus(True)
         self.document().setDocumentMargin(0)
         self.restyle()
@@ -190,7 +194,7 @@ class Typing(QPlainTextEdit):
 
 
 class Paper(QWidget):
-    """The frame around Typing."""
+    """The frame around Typing. On a phone it grows with the text, so that only the column scrolls."""
     bleed = NONE
 
     def __init__(self, inner, high):
@@ -198,9 +202,13 @@ class Paper(QWidget):
         self.inner, self.high = inner, high
         inner.setParent(self)
         inner.ring = self
+        if theme.touch:
+            inner.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            inner.document().documentLayout().documentSizeChanged.connect(self.updateGeometry)
 
     def sizeHint(self):
-        return QSize(272, self.high)
+        lines = self.inner.document().size().height() if theme.touch else 0
+        return QSize(272, max(self.high, round(lines * QFontMetricsF(self.inner.font()).lineSpacing()) + 24))
 
     def resizeEvent(self, _):
         self.inner.setGeometry(12, 8, self.width() - 16, self.height() - 16)
@@ -272,7 +280,7 @@ class ModelChoice(Part):
     def build(self):
         self.open = self.add(Key("Open a 3D model…", icon="open"), 24)
         self.open.clicked.connect(lambda: self.ask(*self.FILES))
-        self.add(Text("Or drop one on the sheet."), 8)
+        self.drop_too()
         self.add(Text("Samples", "label"), 24)
         self.thumbs = self.add(thumbs(models.models()), 8)
         self.thumbs.changed.connect(lambda i: self.work.show_model(models.models()[i], i))
@@ -342,7 +350,7 @@ class MapChoice(Part):
     def build(self):
         self.open = self.add(Key("Open a route…", icon="open"), 24)
         self.open.clicked.connect(lambda: self.ask(*self.FILES))
-        self.add(Text("Or drop one on the sheet."), 8)
+        self.drop_too()
         self.add(Text("Samples", "label"), 24)
         self.thumbs = self.add(thumbs(maps.maps()), 8)
         self.thumbs.changed.connect(lambda i: self.work.show_map(maps.maps()[i], i))

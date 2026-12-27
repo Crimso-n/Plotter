@@ -13,12 +13,14 @@ from ..core.settings import CHOICES, RANGES
 from ..link import usb, wifi
 from ..link.job import Problem
 from . import theme
-from .controls import (NONE, Box, Button, Choices, IconKey, Key, Line, Link, Number, Pick, Row, Scroll, Segments, Select, Stack, Text, Titled, Toggle)
-from .overlay import Over, Panel, Question
+from .controls import (NONE, Box, Button, Choices, IconKey, Key, Line, Link, Number, Pick, Row, Scroll, Segments, Select, Stack, Text, Titled, Toggle,
+                       hovered)
+from .overlay import Over, Panel, Question, Reading
 from .steps import Note
-from .theme import box, dot, font, painting, write
+from .theme import box, dot, either, font, icon, painting, write
 
 FIRMWARE = 80                               # steps per mm that the plotter's firmware is made for
+NARROW = 480                                # px; with less, things go under each other instead of beside each other
 
 # colours that pens are sold in
 COLOURS = (("Black", "#26262b"), ("Dark grey", "#5b5f63"), ("Grey", "#96999c"), ("Light grey", "#c4c6c7"), ("Brown", "#6b4226"), ("Ochre", "#b9822e"), ("Dark red", "#8c1c1c"),
@@ -28,35 +30,52 @@ COLOURS = (("Black", "#26262b"), ("Dark grey", "#5b5f63"), ("Grey", "#96999c"), 
 
 
 class Setting(QWidget):
-    """A name with a line of help, and at the right what it is set with."""
+    """A name with a line of help, and what it is set with: at the right, or below where the screen is narrow."""
     bleed = NONE
 
     def __init__(self, name, help, control, wide=168):
         super().__init__()
-        self.name, self.help, self.control, self.wide = name, help, control, wide
-        control.setParent(self)
+        self.name, self.help, self.control, self.wide = name, Text(help), control, wide
+        for w in (self.help, control):
+            w.setParent(self)
+        self.help.setVisible(bool(help))
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        if w >= NARROW:
+            return 38 if self.help.text() else 36
+        return 64 + (self.help.heightForWidth(w) if self.help.text() else 0)
 
     def sizeHint(self):
-        return QSize(560, 38 if self.help else 36)
+        return QSize(560, self.heightForWidth(560))
 
     def resizeEvent(self, _):
-        self.control.setGeometry(self.width() - self.wide, (self.height() - 36) // 2, self.wide, 36)
+        w, h = self.width(), self.height()
+        beside = w >= NARROW
+        self.help.setGeometry(0, 20, w - self.wide - 16 if beside else w, 18 if beside else h - 64)
+        self.control.setGeometry(*(w - self.wide, (h - 36) // 2, self.wide, 36) if beside else (0, h - 36, w, 36))
 
     def paintEvent(self, _):
-        t, w = theme.now, self.width() - self.wide - 16
+        w = self.width() - (self.wide + 16 if self.width() >= NARROW else 0)
         with painting(self) as p:
-            write(p, self.name, 0, 0, w, 20 if self.help else 36, t.ink)
-            write(p, self.help, 0, 20, w, 18, t.muted, 13, 400)
+            write(p, self.name, 0, 0, w, 36 if self.width() >= NARROW and not self.help.text() else 20, theme.now.ink)
 
 
 class Nav(Choices):
-    """The pages of the settings, under each other."""
+    """The pages of the settings, under each other. alone: there is nothing beside them, a page opens in their place."""
+    alone = False
 
     class Option(Pick):
         def paintEvent(self, _):
-            t, on = theme.now, self.isChecked()
+            t, on, w, h = theme.now, self.isChecked(), self.width(), self.height()
             with painting(self) as p:
-                write(p, self.text(), 12, 0, self.width() - 12, 36, self.colour, 15, 600 if on else 500)
+                if self.parentWidget().alone:
+                    write(p, self.text(), 0, 0, w - 28, h, t.ink)
+                    icon(p, "next", w - 20, (h - 20) / 2, t.muted)
+                    return p.fillRect(0, h - 1, w, 1, t.rule)
+                write(p, self.text(), 12, 0, w - 12, 36, self.colour, 15, 600 if on else 500)
                 if on:
                     p.fillRect(12, 28, round(QFontMetricsF(font(15, 600)).horizontalAdvance(self.text())), 3, t.blue)
 
@@ -65,12 +84,10 @@ class Nav(Choices):
         for n in names:
             self.put(Nav.Option(n))
 
-    def sizeHint(self):
-        return QSize(160, 36 * len(self.options))
-
     def resizeEvent(self, _):
+        high = self.height() // len(self.options)
         for i, o in enumerate(self.options):
-            o.setGeometry(0, 36 * i, self.width(), 36)
+            o.setGeometry(0, high * i, self.width(), high)
 
 
 class ColourKey(Button):
@@ -87,7 +104,7 @@ class ColourKey(Button):
 
     def paintEvent(self, _):
         with painting(self) as p:
-            if self.underMouse():
+            if hovered(self):
                 box(p, 2, 2, 32, 32, None, 16, theme.now.edge)
             dot(p, 9, 9, 18, self.pen.color)
 
@@ -104,30 +121,33 @@ class ColourPanel(Over):
             self.setToolTip(name)
 
         def paintEvent(self, _):
+            w = self.width()
             with painting(self) as p:
-                if self.underMouse():
-                    box(p, 1, 1, 30, 30, None, 15, theme.now.edge)
-                dot(p, 5, 5, 22, self.paint)
+                if hovered(self):
+                    box(p, 1, 1, w - 2, w - 2, None, w / 2 - 1, theme.now.edge)
+                dot(p, 5, 5, w - 10, self.paint)
 
     class Grid(QWidget):
         bleed = (5, 5, 5, 5)
 
-        def __init__(self, picked):
+        def __init__(self, picked, size):
             super().__init__()
+            self.size_ = size
             for i, (name, colour) in enumerate(COLOURS):
                 s = ColourPanel.Swatch(name, colour)
                 s.setParent(self)
-                s.setGeometry(32 * (i % 6), 32 * (i // 6), 32, 32)
+                s.setGeometry(size * (i % 6), size * (i // 6), size, size)
                 s.clicked.connect(lambda _=False, c=colour: picked(c))
 
         def sizeHint(self):
-            return QSize(192, 128)
+            return QSize(6 * self.size_, 4 * self.size_)
 
     def __init__(self, window, pen, at):
-        panel = Panel(182, 16, 16, 16)
+        size = either(32, 40)
+        panel = Panel(6 * size - 10, 16, 16, 16)
         super().__init__(window, f"Colour of {pen.name}", panel, scrim=False)
         self.at = at
-        panel.add(ColourPanel.Grid(self._pick))
+        panel.add(ColourPanel.Grid(self._pick, size))
         self.line = Line("Colour as a number", pen.color)
         self.line.setMaxLength(7)
         self.line.changed.connect(self._typed)
@@ -143,9 +163,9 @@ class ColourPanel(Over):
             self._pick(text)
 
     def arrange(self):
-        w, h = self.panel.sizeHint().width(), self.panel.sizeHint().height()
-        x, y = min(self.at.x(), self.width() - w - 8), min(self.at.y(), self.height() - h - 8)
-        self.panel.setGeometry(max(8, x), max(8, y), w, h)
+        w, h, room = self.panel.sizeHint().width(), self.panel.sizeHint().height(), self.parentWidget().room().adjusted(8, 8, -8, -8)
+        x, y = min(self.at.x(), room.right() + 1 - w), min(self.at.y(), room.bottom() + 1 - h)
+        self.panel.setGeometry(max(room.x(), x), max(room.y(), y), w, h)
 
 
 class Cell(Box):
@@ -160,12 +180,12 @@ class Cell(Box):
 
     def paintEvent(self, _):
         with painting(self) as p:
-            if self.underMouse() or self.inner.hasFocus():
+            if hovered(self) or self.inner.hasFocus():
                 box(p, 0, 0, self.width(), 36, theme.now.surface, 4, theme.now.edge)
 
 
 class PenTable(QWidget):
-    """Every pen, one in a row."""
+    """Every pen, one in a row; on a narrow screen its name is over the rest."""
     bleed = (9, 0, 8, 0)
     changed = Signal()
     remove = Signal(object)
@@ -232,33 +252,45 @@ class PenTable(QWidget):
         panel.picked.connect(lambda c: self._set(pen, color=c))
         panel.open()
 
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        return 26 + (41 if w >= NARROW else 81) * len(self.rows)
+
     def sizeHint(self):
-        return QSize(577, 26 + 41 * len(self.rows))
+        return QSize(577, self.heightForWidth(577))
 
     def _x(self):
         w, x, out = self.width() - 17, 9.0, []
+        if w < NARROW:
+            return [9, 41, 41 + round(.52 * (w - 32)), 41 + round(.77 * (w - 32)), w + 9, w + 9]
         for _, share in self.COLUMNS:
             out.append(round(x))
             x += w * share
         return out + [round(x)]
 
     def resizeEvent(self, _):
-        x = self._x()
+        x, one = self._x(), self.width() >= NARROW
         for i, (_, parts, _) in enumerate(self.rows):
-            y = 26 + 41 * i + 3
-            places = [(x[0] - 9, 36), (x[0] + 24, x[1] - x[0] - 32)] + [(x[c] - 8, x[c + 1] - x[c] - 4) for c in (1, 2, 3)] + [(self.width() - 36, 36)]
-            for w, (a, wide) in zip(parts, places):
-                w.setGeometry(a, y, wide, 36)
+            y = 29 + (41 if one else 81) * i
+            places = [(x[0] - 9, 36), (x[0] + 24, x[1] - x[0] - 32 if one else self.width() - 105)]
+            places += [(x[c] - 8, x[c + 1] - x[c] - (4 if one else 0)) for c in (1, 2, 3)] + [(self.width() - 36, 36)]
+            for k, (w, (a, wide)) in enumerate(zip(parts, places)):
+                w.setGeometry(a, y + (38 if not one and k in (2, 3, 4) else 0), wide, 36)
 
     def paintEvent(self, _):
-        t, x = theme.now, self._x()
+        t, x, one = theme.now, self._x(), self.width() >= NARROW
         with painting(self) as p:
-            for (name, _), a in zip(self.COLUMNS, x):
-                write(p, name, a, 0, 100, 18, t.muted, 13, 400)
+            for (name, _), a in list(zip(self.COLUMNS, x)) if one else zip(self.COLUMNS[1:4], x[1:4]):
+                write(p, name, a, 0, 100 if one else self.width() - a, 18, t.muted, 13, 400)
             for i, (_, _, slots) in enumerate(self.rows):
-                y = 26 + 41 * i
+                y = 26 + (41 if one else 81) * i
                 p.fillRect(9, y, self.width() - 17, 1, t.rule)
-                write(p, slots or "none", x[4], y + 3, 60, 36, t.ink if slots else t.muted, 15, 400, even=True)
+                if one:
+                    write(p, slots or "none", x[4], y + 3, 60, 36, t.ink if slots else t.muted, 15, 400, even=True)
+                elif slots:
+                    write(p, f"Slot {slots}", self.width() - 78, y + 3, 70, 36, t.ink, 13, 400, "right", True)
 
 
 class SettingsView(Over):
@@ -268,14 +300,15 @@ class SettingsView(Over):
     HIGH, WIDE = 520, 560
 
     def __init__(self, window, work, page=0):
+        """page: on a narrow screen -1 is the list of the pages."""
         super().__init__(window, "Settings", Card())
         self.work = work
         self.nav = Nav(self.PAGES)
-        self.nav.setParent(self.panel)
-        self.nav.choose(page)
         self.nav.changed.connect(self.show_page)
-        self.shut = IconKey("close", "Close settings")
-        self.shut.setParent(self.panel)
+        self.shut, self.up = IconKey("close", "Close settings"), Link("Settings", "back", False)
+        for w in (self.nav, self.up, self.shut):
+            w.setParent(self.panel)
+        self.up.clicked.connect(self.back)
         self.shut.clicked.connect(self.close_it)
         self.pages = [self._connection(), self._pens(), self._lift(), self._rack(), self._speed(), self._motors(), self._app()]
         self.scrolls = [Scroll(p) for p in self.pages]
@@ -286,18 +319,43 @@ class SettingsView(Over):
 
     def show_page(self, i):
         self.nav.choose(i)
-        self.panel.title = self.PAGES[i]
+        self.panel.title = self.PAGES[i] if i >= 0 else ""
         for k, s in enumerate(self.scrolls):
             s.setVisible(k == i)
         self.panel.update()
         self.arrange()
 
     def open(self):
-        super().open(self.nav.options[self.nav.at])
+        super().open(self.nav.options[max(0, self.nav.at)])
+
+    def back(self):
+        if self.nav.alone and self.nav.at >= 0:
+            self.show_page(-1)
+        else:
+            self.close_it()
 
     def arrange(self):
-        """In the middle; as high as the longest page needs, if there is room."""
+        """In the middle; as high as the longest page needs, if there is room. On a phone it fills the screen."""
         if not hasattr(self, "scrolls"):
+            return
+        self.nav.alone = self.panel.whole = self.parentWidget().narrow
+        there = self.nav.at >= 0
+        if not there and not self.nav.alone:
+            return self.show_page(0)
+        self.up.setVisible(self.nav.alone and there)
+        self.nav.setVisible(not (self.nav.alone and there))
+        for p in self.pages:
+            p.within(self.parentWidget().room().width() if self.nav.alone else 999)
+        if self.nav.alone:
+            r = self.parentWidget().room()
+            x, y, w = r.x() + 24, r.y() + 10, r.width() - 48
+            self.panel.setGeometry(self.rect())
+            self.panel.corner = x, y
+            self.up.setGeometry(x, y, self.up.sizeHint().width(), 36)
+            self.shut.setGeometry(x + w - 28, y, 36, 36)
+            self.nav.setGeometry(x, y + 46, w, 52 * len(self.PAGES))
+            for s in self.scrolls:
+                s.setGeometry(r.x(), y + 82, r.width(), r.bottom() + 1 - y - 82)
             return
         w = min(808, self.width() - 32)
         h = min(max([self.HIGH] + [p.sizeHint().height() + 74 for p in self.pages]), self.height() - 32)
@@ -312,13 +370,13 @@ class SettingsView(Over):
     def _page(self):
         return Stack(self.WIDE, 24, 8, 24)
 
-    def _number(self, page, key, name, help, unit, gap=16):
+    def _number(self, page, key, name, help, unit):
         """A number out of the settings."""
         low, high, step = RANGES[key]
         n = Number(name, low, high, step, unit)
         n.set(getattr(self.work.settings, key))
         n.changed.connect(lambda v: self.work.set(**{key: int(v) if v == int(v) else v}))
-        page.add(Setting(name, help, n.framed()), gap)
+        page.add(Setting(name, help, n.framed()), either(16, 24))
         return n
 
     def _connection(self):
@@ -326,12 +384,16 @@ class SettingsView(Over):
         self.link = Segments("Connect with", ["USB cable", "Wi-Fi"], CHOICES["link"].index(s.link))
         page.add(Titled("Connect with", self.link), fit=True)
         self.link.changed.connect(self._link)
-        self.port, self.baud = Select("Port"), Select("Baud rate")
-        self.baud.fill([str(b) for b in CHOICES["baud"]], CHOICES["baud"].index(s.baud))
-        self.baud.changed.connect(lambda i: w.set(baud=CHOICES["baud"][i]))
-        self.port.changed.connect(lambda i: self._changed(port=self.ports[i]))
-        self.port.opens.connect(self._list_ports)
-        self.cable = page.add(Row(Titled("Port", self.port), Titled("Baud rate", self.baud), gap=16), 24)
+        if usb.system.NAMED:
+            self.port, self.baud = Select("Port"), Select("Baud rate")
+            self.baud.fill([str(b) for b in CHOICES["baud"]], CHOICES["baud"].index(s.baud))
+            self.baud.changed.connect(lambda i: w.set(baud=CHOICES["baud"][i]))
+            self.port.changed.connect(lambda i: self._changed(port=self.ports[i]))
+            self.port.opens.connect(self._list_ports)
+            self.cable = page.add(Row(Titled("Port", self.port), Titled("Baud rate", self.baud), gap=16), 24)
+            self._list_ports()
+        else:
+            self.cable = page.add(Text("Put the plotter’s USB cable into this phone. If the plug doesn’t fit, you need a USB adapter (OTG)."), 24)
         self.host = Line("Address", s.host)
         self.host.changed.connect(self._host)
         self.radio = page.add(Titled("Address", Box(self.host)), 24)
@@ -340,7 +402,6 @@ class SettingsView(Over):
         self.test.clicked.connect(self._test)
         self.answer = page.add(Note("tick"), 12)
         self.answer.hide()
-        self._list_ports()
         self._link(None)
         for part in (self.link, self.cable, self.radio, self.test):
             part.setEnabled(not w.running)
@@ -366,7 +427,7 @@ class SettingsView(Over):
         self.host.set(self.work.settings.host)
 
     def _list_ports(self):
-        now, there = self.work.settings.port, usb.ports()
+        now, there = self.work.settings.port, usb.system.ports()
         self.ports = [n for n, _, _ in there]
         texts = [(n, n + (f"   {what}" if what else "")) for n, what, _ in there]
         if now not in self.ports:
@@ -385,7 +446,7 @@ class SettingsView(Over):
         def ask():
             try:
                 usb.test(port, baud) if link == "usb" else wifi.test(host)
-                out = Problem("", f"The plotter answers {'on ' + port if link == 'usb' else 'at ' + host}.")
+                out = Problem("", "The plotter answers" + (f" at {host}" if link != "usb" else f" on {port}" if usb.system.NAMED else "") + ".")
             except Problem as e:
                 out = e
             try:
@@ -404,7 +465,7 @@ class SettingsView(Over):
 
     def _pens(self):
         page = self._page()
-        page.add(Text("Click a value to change it. Wider and stronger pens leave more space between lines."))
+        page.add(Text(either("Click", "Tap") + " a value to change it. Wider and stronger pens leave more space between lines."))
         self.table = page.add(PenTable(self.parentWidget()), 16)
         self.table.fill(self.work.settings)
         self.table.changed.connect(self._pens_changed)
@@ -455,7 +516,7 @@ class SettingsView(Over):
         teeth = self._number(page, "teeth", "Teeth on the pulleys", "On both motors", "")
         micro = Segments("Microsteps", [str(m) for m in CHOICES["microsteps"]], CHOICES["microsteps"].index(s.microsteps), pad=6)
         micro.changed.connect(lambda i: (w.set(microsteps=CHOICES["microsteps"][i]), self._steps()))
-        page.add(Setting("Microsteps", "How finely the motor drivers divide a step", micro), 16)
+        page.add(Setting("Microsteps", "How finely the motor drivers divide a step", micro), either(16, 24))
         teeth.changed.connect(lambda _: self._steps())
         self.steps = page.add(Note("tick"), 16)
         self._steps()
@@ -473,20 +534,22 @@ class SettingsView(Over):
 
     def _app(self):
         w, s, page = self.work, self.work.settings, self._page()
-        look = Segments("Colours of the window", ["Light", "Dark"], CHOICES["theme"].index(s.theme), pad=6)
+        look = Segments("Colours of the " + either("window", "app"), ["Light", "Dark"], CHOICES["theme"].index(s.theme), pad=6)
         look.changed.connect(self._theme)
-        page.add(Setting("Colours of the window", "", look))
+        page.add(Setting(look.accessibleName(), "", look))
         play = page.add(Toggle("Play the preview by itself", "As soon as the Preview step opens"), 16)
         play.set(s.autoplay)
         play.changed.connect(lambda on: w.set(autoplay=on))
         reset = page.add(Key("Reset all settings…"), 32, True)
         reset.clicked.connect(self._reset)
         page.add(Text("Puts everything back as it was at first, except your pens."), 8)
-        page.add(Text(f"Drawing Robot {__version__}. Made with Qt and PySide6 (under the LGPL 3), Python, NumPy, Pillow and pySerial. "
+        page.add(Text(f"Drawing Robot {__version__}. Made with Qt and PySide6 (under the LGPL 3), Python, NumPy, Pillow and "
+                      f"{either('pySerial', 'PyJNIus')}. "
                       "Letters: Saira, EMS Felix and EMS Allure (under the SIL Open Font License)."), 32)
         texts = ASSETS / "licences.txt"                     # drawing_robot.spec makes it when it packs the program
         if texts.exists():
-            page.add(Link("Read the licences"), 4, True).clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(texts))))
+            page.add(Link("Read the licences"), 4, True).clicked.connect(
+                lambda: Reading(self.parentWidget(), "Licences", texts.read_text("utf8")).open() if theme.touch else QDesktopServices.openUrl(QUrl.fromLocalFile(str(texts))))
         return page
 
     def _theme(self, i):
@@ -506,12 +569,16 @@ class SettingsView(Over):
 
 
 class Card(QWidget):
-    """The settings' own card: the list of pages on the left, on the desk's colour."""
-    title = ""
+    """The settings' own card: the list of pages on the left, on the desk's colour. whole: it is the whole screen, and shows one of the two."""
+    title, whole, corner = "", False, (0, 0)
 
     def paintEvent(self, _):
         t, w, h = theme.now, self.width(), self.height()
         with painting(self) as p:
+            if self.whole:
+                (x, y), title = self.corner, self.title or "Settings"
+                p.fillRect(self.rect(), t.surface)
+                return write(p, title, x, y + (46 if self.title else 5), 250, 26, t.ink, 20, 600)
             box(p, 0, 0, w, h, t.surface, 8, t.edge)
             box(p, 1, 1, 190, h - 2, t.ground, 7)
             p.fillRect(184, 1, 7, h - 2, t.surface)
@@ -535,7 +602,7 @@ class PenChoices(Choices):
         def paintEvent(self, _):
             t, w, on = theme.now, self.width(), self.isChecked()
             with painting(self) as p:
-                if self.underMouse():
+                if hovered(self):
                     box(p, 0, 0, w, 36, t.recess)
                 dot(p, 8, 11, 14, self.pen.color)
                 right = QFontMetricsF(font(13, 400)).horizontalAdvance(self.words)
@@ -593,10 +660,10 @@ class SlotPanel(Over):
         self.close_it()
 
     def arrange(self):
-        x, y = self.at()
-        rows = min(36 * len(self.list.options), max(108, self.height() - 200))
+        (x, y), room = self.at(), self.parentWidget().room()
+        rows = min(36 * len(self.list.options), max(108, room.height() - 200))
         h = 16 + 26 + 8 + 36 + 17 + rows + 8 + 36 + 12
-        x, y = min(x + 12, self.width() - 296), min(max(8, y - h // 2), self.height() - h - 8)
+        x, y = min(x + 12, room.right() + 1 - 296), min(max(room.y() + 8, y - h // 2), room.bottom() + 1 - h - 8)
         self.panel.setGeometry(round(x), round(y), 288, h)
         self.use.setGeometry(16, 50, 256, 36)
         self.scroll.setGeometry(8, 103, 272, rows)

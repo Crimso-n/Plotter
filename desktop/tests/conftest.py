@@ -112,3 +112,21 @@ def off(got, want, tol=.05):
 @pytest.fixture
 def fx():
     return fixture
+
+
+@pytest.fixture
+def phone(tmp_path, monkeypatch):
+    """The window on a phone, with its .device for fingers."""
+    import tour
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    monkeypatch.chdir(tmp_path)
+    before = QApplication.instance().doubleClickInterval() if QApplication.instance() else 400
+    w = tour.start(size=(360, 640))
+    w.device = QTest.createTouchDevice()
+    yield w
+    if w.over:
+        w.over.close_it()
+    w.close()
+    tour.as_phone(False)
+    QApplication.setDoubleClickInterval(before)

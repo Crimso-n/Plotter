@@ -5,9 +5,10 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from ..core.settings import CHOICES
 from ..core.sheet import PAPERS
+from ..link import usb
 from . import sources, theme
-from .controls import (NONE, Key, Link, Order, PlayKey, Progress, Rail, Readout, Row, Scroll, Segments, Stack, Tabs, Text, Toggle, glue)
-from .theme import box, font, icon, painting, write
+from .controls import (NONE, Key, Link, Order, PlayKey, Progress, Rail, Readout, Row, Scroll, Segments, Stack, Tabs, Text, Titled, Toggle, glue)
+from .theme import box, either, font, icon, painting, write
 from .work import clock, metres
 
 
@@ -261,7 +262,7 @@ class Listing(QWidget):
 
 class Player(QWidget):
     """Plays the drawing on the sheet. It goes through any drawing in about 40 seconds, but shows each change of pens long enough to see."""
-    WHOLE = 40
+    WHOLE, NARROW = 40, 440                 # NARROW: px; with less there is no room for the speeds
     moved, started = Signal(), Signal()     # started: or stopped
 
     def __init__(self, work):
@@ -287,6 +288,11 @@ class Player(QWidget):
     def resizeEvent(self, _):
         w, wide = self.width(), self.speed.sizeHint().width()
         self.words.short = False
+        self.speed.setVisible(w >= self.NARROW)
+        if w < self.NARROW:
+            self.key.setGeometry(0, 0, 44, 48)
+            self.words.setGeometry(w - self.words.sizeHint().width(), 0, self.words.sizeHint().width(), 18)
+            return self.rail.setGeometry(60, 18, w - 60, 30)
         self.words.short = w - wide - self.words.sizeHint().width() - 92 < 130         # the rail needs the room more
         words = self.words.sizeHint().width()
         self.key.setGeometry(0, 0, 44, 48)
@@ -382,6 +388,10 @@ class PreviewPage(Page):
         self.listing.picked.connect(self._line)
         self.copy = m.add(Link("Copy all of it"), 4, True)
         self.copy.clicked.connect(self._copy)
+        self.speeds = CHOICES["play_speed"]
+        self.speed = Segments("Playback speed", [f"{s}×" for s in self.speeds])         # where the player has no room for it
+        self.speed.changed.connect(lambda i: work.set(play_speed=self.speeds[i]))
+        self.pace = m.add(Titled("Playback speed", self.speed), 16)
         self.time = self.foot.add(Readout())
         self.next = self.foot.add(Key("Next: Plot", "main"), 12)
         self.next.clicked.connect(lambda: self.go.emit(3))
@@ -400,8 +410,10 @@ class PreviewPage(Page):
     def refresh(self):
         w, d = self.work, self.work.drawing
         self.travel.set(w.settings.show_travel)
+        self.speed.choose(self.speeds.index(w.settings.play_speed))
+        self.pace.setVisible(self.player.width() < Player.NARROW)
         self.listing.setVisible(self.code.isChecked())
-        self.copy.setVisible(self.code.isChecked())
+        self.copy.setVisible(self.code.isChecked() and not theme.touch)         # it is more than a phone can copy at once
         read_time(self.time, w)
         self.player.refresh()
         self.next.setEnabled(w.usable and not w.busy)
@@ -508,11 +520,12 @@ class PlotPage(Page):
             more = w.source == "text" and w.page < w.pages - 1
             self.fresh.setText(f"Next: page {w.page + 2}" if more else "New drawing")
         else:
-            usb = w.settings.link == "usb"
+            wired = w.settings.link == "usb"
             head, note = {
                 "connecting": ("Plotting", "Waiting for the plotter to answer."),
                 "copying": ("Copying to the plotter", "Then it draws by itself."),
-                "drawing": ("Plotting", "Keep this window open until it’s done." if usb else "The plotter draws by itself, so you can close this window."),
+                "drawing": ("Plotting", either("Keep this window open", "Leave the cable in") + " until it’s done." if wired else
+                            "The plotter draws by itself, so you can close " + either("this window.", "the app.")),
                 "pausing": ("Pausing", "It finishes the last few moves first."),
                 "paused": ("Paused", "The pen is up and nothing moves."),
                 "lost": ("Plotting", "No answer over Wi-Fi right now. The plotter goes on by itself; this keeps trying."),
@@ -550,20 +563,21 @@ class PlotPage(Page):
     def _ready(self):
         w, s = self.work, self.work.settings
         self.head.setText("Get the plotter ready")
-        usb, bad = s.link == "usb", w.problem
+        wired, bad = s.link == "usb", w.problem
         if bad:
             self.port.say("warn", bad.title, bad.text, True)
-        elif usb and not self.found:
-            self.port.say("warn", f"No plotter on {s.port}", f"It is on {self.other} now." if self.other else
-                          "Check the cable and the power. Close Pronterface or Arduino if it’s open.", True)
-        elif usb:
-            self.port.say("usb", "Plotter found", f"USB cable on {s.port}")
+        elif wired and not self.found:
+            self.port.say("warn", *(("No plotter found", "Put its USB cable into this phone and switch the plotter on.") if not usb.system.NAMED else
+                                    (f"No plotter on {s.port}", f"It is on {self.other} now." if self.other else
+                                     "Check the cable and the power. Close Pronterface or Arduino if it’s open.")), True)
+        elif wired:
+            self.port.say("usb", "Plotter found", f"USB cable on {s.port}" if usb.system.NAMED else "On the USB cable")
         else:
             self.port.say("wifi", "Over Wi-Fi", f"The plotter at {s.host}")
-        trouble = bool(bad) or (usb and not self.found)
+        trouble = bool(bad) or (wired and not self.found)
         self.port.tail.setVisible(trouble)
         self.again.setText(f"Use {self.other}" if self.other and not self.found and not bad else "Try again")
-        self.choose.setText("Choose a port" if usb else "Change the address")
+        self.choose.setText("Change the address" if not wired else "Choose a port" if usb.system.NAMED else "Change the connection")
         sheet = s.sheet()
         at = "" if s.paper == "A3" else f"In the {s.y_switch} left corner"
         side = f"{'Landscape' if not at else 'landscape'}, {sheet.bed_w} × {sheet.bed_h} mm" if not s.portrait else \

@@ -6,21 +6,28 @@ the blue frame around a chosen picture; Stack makes room for that.
 """
 import re
 
-from PySide6.QtCore import QEasingCurve, QEvent, QLocale, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QEvent, QLocale, QPointF, QRectF, QSize, QSizeF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QFontMetricsF, QKeyEvent, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QLineEdit,
-                               QListView, QProgressBar, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSlider, QStyledItemDelegate, QWidget)
+                               QListView, QProgressBar, QPushButton, QRadioButton, QScrollArea, QScroller, QScrollerProperties, QSizePolicy, QSlider,
+                               QStyledItemDelegate, QWidget)
 
 from . import theme
 from .theme import box, dot, font, icon, painting, write
 
 PRESS = 80                                  # ms for a key to go down
+SLIP = 8                                    # px that a finger may slip in a tap
 NONE = (0, 0, 0, 0)
 
 
 def glue(text):
     """Keep a number and its unit on one line."""
     return re.sub(r"(\d) (?=(?:mm/s²|mm/s|mm|m|min|h|ms|px|kB|MB)\b|%)", "\\1\u00a0", text)
+
+
+def hovered(widget):
+    """Whether the mouse is on it. Where a finger touched last nothing stays lit."""
+    return widget.underMouse() and not theme.touch
 
 
 class Glide:
@@ -79,7 +86,7 @@ class Pressed(Button):
         self.released.connect(self._settle)
 
     def _settle(self):
-        self._lift.to(3 if self.isDown() else -1 if self.underMouse() and self.isEnabled() else 0)
+        self._lift.to(3 if self.isDown() else -1 if hovered(self) and self.isEnabled() else 0)
 
     def event(self, e):
         if e.type() in (QEvent.Type.HoverEnter, QEvent.Type.HoverLeave, QEvent.Type.EnabledChange):
@@ -158,7 +165,7 @@ class Link(Button):
             if self.icon:
                 icon(p, self.icon, 0, 8, colour)
             write(p, self.text(), x, 0, self.width() - x, 36, colour)
-            over = self.underMouse() and self.isEnabled()
+            over = hovered(self) and self.isEnabled()
             if self.line or over:
                 p.setPen(QPen(t.ink if over and self.line else t.edge, 1))
                 p.drawLine(x, 28.5, x + min(self.wide(), self.width() - x), 28.5)
@@ -182,7 +189,7 @@ class IconKey(Button):
     def paintEvent(self, _):
         t = theme.now
         with painting(self) as p:
-            if self.isEnabled() and (self.underMouse() or self.isDown()):
+            if self.isEnabled() and (hovered(self) or self.isDown()):
                 box(p, 0, 0, 36, 36, t.recess)
             icon(p, self.icon, 8, 8, t.ink if self.isEnabled() else t.edge)
 
@@ -275,7 +282,7 @@ class Pick(QRadioButton):
     @property
     def colour(self):
         t = theme.now
-        return t.ink if self.isChecked() or (self.underMouse() and self.isEnabled()) else t.muted
+        return t.ink if self.isChecked() or (hovered(self) and self.isEnabled()) else t.muted
 
 
 class Segments(Choices):
@@ -391,7 +398,7 @@ class Rows(Choices):
             with painting(self) as p:
                 framed(p, self.picture, 5, 5, 60, 40, self.isChecked())
                 write(p, self.text(), 81, 6, w - 81, 20, t.ink, 15, 600 if self.isChecked() else 500)
-                write(p, self.words, 81, 26, w - 81, 18, t.ink if self.underMouse() else t.muted, 13, 400)
+                write(p, self.words, 81, 26, w - 81, 18, t.ink if hovered(self) else t.muted, 13, 400)
 
     def __init__(self, name, options):
         super().__init__(name)
@@ -445,7 +452,7 @@ class PenDots(Choices):
             with painting(self) as p:
                 if self.isChecked():
                     box(p, 4, 4, 28, 28, None, 14, theme.now.blue, 3)
-                elif self.underMouse():
+                elif hovered(self):
                     box(p, 4, 4, 28, 28, None, 14, theme.now.edge, 1)
                 dot(p, 9, 9, 18, self.pen.color)
 
@@ -504,7 +511,7 @@ class Steps(QWidget):
                     icon(p, "tick", 6, 6, t.on_ink, 16, 2.6)
                 else:
                     write(p, str(self.i + 1), 0, 0, 28, 28, t.on_blue if now else t.ink, 13, 600, "centre")
-                over = self.underMouse() and self.isEnabled()
+                over = hovered(self) and self.isEnabled()
                 write(p, self.text(), 0, 32, 60, 18, t.ink if now or done or over else t.muted, 13, 600 if now else 500)
 
     def __init__(self):
@@ -513,12 +520,20 @@ class Steps(QWidget):
         self.steps = [Steps.Step(i, n) for i, n in enumerate(self.NAMES)]
         for i, s in enumerate(self.steps):
             s.setParent(self)
-            s.setGeometry(80 * i, 0, 60, 50)
             s.clicked.connect(lambda _=False, i=i: self.chosen.emit(i))
         self.show_at(0, 0)
 
     def sizeHint(self):
         return QSize(300, 50)
+
+    @property
+    def _far(self):
+        """From one step to the next."""
+        return max(80, (self.width() - 36) / 3) if self.width() > 300 else 80
+
+    def resizeEvent(self, _):
+        for i, s in enumerate(self.steps):
+            s.setGeometry(round(self._far * i), 0, 60, 50)
 
     def show_at(self, at, most, least=0):
         """at: the step shown. Those from least to most can be opened now."""
@@ -533,7 +548,7 @@ class Steps(QWidget):
     def paintEvent(self, _):
         with painting(self) as p:
             for i in range(3):
-                p.fillRect(80 * i + 34, 13, 40, 2, theme.now.ink if i < self.at else theme.now.rule)
+                p.fillRect(round(self._far * i) + 34, 13, round(self._far) - 40, 2, theme.now.ink if i < self.at else theme.now.rule)
 
 
 # ---------- how much
@@ -550,7 +565,7 @@ class Rail(QSlider):
         self.setRange(0, top)
         self.setPageStep(max(1, top // 10))
         self.ticks = ticks
-        self._grab = 0
+        self._grab, self._from = 0, None    # _from: where a finger came down that has not moved yet
 
     def sizeHint(self):
         return QSize(100, 30)
@@ -567,15 +582,25 @@ class Rail(QSlider):
         if e.button() != Qt.MouseButton.LeftButton:
             return e.ignore()
         x = e.position().x()
-        self._grab = x - self._x() if 0 <= x - self._x() <= 14 else 7
+        self._grab = x - self._x() if 0 <= x - self._x() <= 14 or theme.touch else 7
         self.setSliderDown(True)
-        self._to(x - self._grab)
+        if theme.touch:                     # it may only want to scroll: the carriage goes along once it moves sideways
+            self._from = x
+        else:
+            self._to(x - self._grab)
 
     def mouseMoveEvent(self, e):
-        if self.isSliderDown():
-            self._to(e.position().x() - self._grab)
+        x = e.position().x()
+        if self.isSliderDown() and (self._from is None or abs(x - self._from) > SLIP):
+            self._from = None
+            self._to(x - self._grab)
 
-    def mouseReleaseEvent(self, _):
+    def mouseReleaseEvent(self, e):
+        if self._from is not None and self.rect().contains(e.position().toPoint()):     # it did not go on to scroll the column
+            self.mouseMoveEvent(e)
+            if self._from is not None:      # only a tap: the carriage comes there
+                self._to(self._from - 7)
+        self._from = None
         self.setSliderDown(False)
 
     def wheelEvent(self, e):
@@ -1036,7 +1061,7 @@ class Select(QComboBox):
 
     def paintEvent(self, _):
         t, w, i = theme.now, self.width(), self.currentIndex()
-        quiet = self.plain and not (self.underMouse() or self.hasFocus())
+        quiet = self.plain and not (hovered(self) or self.hasFocus())
         x = 8 if self.plain else 12
         with painting(self) as p:
             if not quiet:
@@ -1074,13 +1099,17 @@ def size_of(w, width):
 
 
 class Stack(QWidget):
-    """Parts under each other. Each one brings the gap above it; hidden ones take no room."""
+    """Parts under each other. Each one brings the gap above it; hidden ones take no room. wide: the room they have between the sides."""
     bleed = NONE
 
     def __init__(self, width=272, side=0, top=0, bottom=0):
         super().__init__()
         self.wide, self.side, self.top, self.bottom = width, side, top, bottom
-        self.parts = []
+        self.most, self.parts = width, []
+
+    def within(self, width):
+        """Not wider than this, with its sides."""
+        self.wide = min(self.most, width - 2 * self.side)
 
     def add(self, part, gap=0, fit=False):
         """fit: only as wide as it needs to be."""
@@ -1153,6 +1182,23 @@ class Row(QWidget):
         return super().event(e)
 
 
+def flick(area):
+    """Let a finger scroll it."""
+    area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    s, P = QScroller.scroller(area.viewport()), QScrollerProperties
+    how, metric, still = s.scrollerProperties(), P.ScrollMetric, P.OvershootPolicy.OvershootAlwaysOff
+    for what, value in ((metric.MousePressEventDelay, .12), (metric.DragStartDistance, .0015), (metric.HorizontalOvershootPolicy, still),
+                        (metric.VerticalOvershootPolicy, still)):                   # in seconds and metres
+        how.setScrollMetric(what, value)
+    s.setScrollerProperties(how)
+    QScroller.grabGesture(area.viewport(), QScroller.ScrollerGestureType.LeftMouseButtonGesture)
+
+
+def still(area):
+    """For one that is hidden: while it glides on, Qt lets no other one scroll in its place."""
+    QScroller.scroller(area.viewport()).stop()
+
+
 class Scroll(QScrollArea):
     """Shows a part that may be too high. more: whether something is hidden above or below."""
     more = Signal()
@@ -1171,6 +1217,22 @@ class Scroll(QScrollArea):
         bar.valueChanged.connect(self.more)
         bar.rangeChanged.connect(self.more)
         self.restyle()
+        if theme.touch:
+            flick(self)
+
+    def hideEvent(self, _):
+        if theme.touch:
+            still(self)
+
+    def viewportEvent(self, e):
+        if e.type() == QEvent.Type.ScrollPrepare:           # Qt itself does not scroll from a rail
+            bar = self.verticalScrollBar()
+            e.setViewportSize(QSizeF(self.viewport().size()))
+            e.setContentPosRange(QRectF(0, 0, 0, bar.maximum()))
+            e.setContentPos(QPointF(0, bar.value()))
+            e.accept()
+            return True
+        return super().viewportEvent(e)
 
     def restyle(self):
         self.verticalScrollBar().setStyleSheet(theme.sheet(theme.BAR))

@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QByteArray, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QWidget
+from PySide6.QtWidgets import QApplication, QFileDialog, QPlainTextEdit, QScrollArea, QWidget
 
 from ..core.documents import DocumentError
 from ..core.maps import MapError
@@ -14,17 +14,20 @@ from ..core.picture import PictureError
 from ..link import usb
 from . import theme
 from .controls import IconKey, Link, Steps, focusable
+from .files import local, name_of, store
 from .overlay import Notice, Question, Ring
 from .settings_view import SettingsView, SlotPanel
 from .sheet_view import SheetView
 from .steps import ImagePage, PlotPage, PreviewPage, StylePage
-from .theme import painting, write
+from .theme import either, painting, write
 
 COLUMN = 320
 SMALLEST = 880, 520
 TURN = .7                                   # degrees a model turns for each mm it is dragged
 EMPTY = {"picture": ("Drop a picture here", "or a Word file, a 3D model or a GPX route"), "text": ("Drop a Word file here", "or type on the left"),
          "model": ("Drop a 3D model here", "STL or OBJ"), "map": ("Drop a route here", "GPX, KML or TCX"), "shapes": ("Nothing here yet", "Add a shape on the left")}
+TAP = {"picture": ("Tap to open a picture", "or pick a sample below"), "text": ("Tap to open a Word file", "or type below"),
+       "model": ("Tap to open a 3D model", "STL or OBJ"), "map": ("Tap to open a route", "GPX, KML or TCX"), "shapes": ("Nothing here yet", "Add a shape below")}
 
 ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#141516"/>
 <path d="M2.5 11.5L6 5.5l2.5 4L11 6" fill="none" stroke="#fbfbf8" stroke-width="1.6"/><circle cx="12" cy="4.7" r="2" fill="#1f35ff"/></svg>"""
@@ -64,8 +67,12 @@ class Window(QWidget):
     def __init__(self, work):
         super().__init__()
         self.work, self.at, self.over = work, 0, None
+        self.keyboard = 0                   # how much of the window a phone's keyboard covers, from below
         self.setWindowTitle("Drawing Robot")
-        self.setMinimumSize(*SMALLEST)
+        if theme.touch:
+            QApplication.setDoubleClickInterval(0)          # or Qt takes a swipe soon after a tap for one, and nothing scrolls
+        else:
+            self.setMinimumSize(*SMALLEST)
         self.setAcceptDrops(True)
         place = QStandardPaths.StandardLocation
         self.folders = {"Pictures": place.PicturesLocation, "Text": place.DocumentsLocation, "3D models": place.DownloadLocation, "Routes": place.DownloadLocation}
@@ -76,6 +83,7 @@ class Window(QWidget):
         self.sheet.picked.connect(work.choose_shape)
         self.sheet.moved.connect(lambda x, y: work.set_shape(x=x, y=y))
         self.sheet.turned.connect(lambda x, y: work.turn_to((work.turn[0] + TURN * y, work.turn[1], work.turn[2] + TURN * x)))
+        self.sheet.asked.connect(lambda: work.source != "shapes" and self.image.ask())
         self.less, self.percent, self.more = IconKey("minus", "Zoom out"), Percent(), IconKey("plus", "Zoom in")
         self.whole = Link("Fit", "fit", False)
         self.whole.setToolTip("Show the whole sheet")
@@ -97,10 +105,14 @@ class Window(QWidget):
         self.more.clicked.connect(lambda: self.sheet.zoom_step(1))
         self.whole.clicked.connect(lambda: self.sheet.zoom_to(1))
         self.sheet.zoomed.connect(self._zoomed)
-        self.tune.clicked.connect(lambda: self.settings())
+        self.tune.clicked.connect(lambda: self.settings(-1 if self.narrow else 0))
         self.status.clicked.connect(lambda: self.settings())
         self.steps.chosen.connect(self.go)
         self.image.ask_file.connect(self._ask_file)
+        self.image.choices["text"].typing.cursorPositionChanged.connect(lambda: self.keyboard and self._reveal(self.focusWidget()))
+        way = QApplication.inputMethod()
+        way.keyboardRectangleChanged.connect(self._typing)
+        way.visibleChanged.connect(self._typing)
         self.player.moved.connect(self._played)
         self.player.started.connect(self._clock)
         self.plot.ask_save.connect(self.save)
@@ -131,6 +143,8 @@ class Window(QWidget):
     # ----- size and place
 
     def _place_window(self):
+        if theme.touch:
+            return                                          # it fills the screen by itself
         if self.work.settings.window and self.restoreGeometry(QByteArray.fromBase64(self.work.settings.window.encode())):
             return
         room = self.screen().availableGeometry()
@@ -148,8 +162,76 @@ class Window(QWidget):
     def overs(self):
         return [o for o in self.children() if isinstance(o, QWidget) and hasattr(o, "close_it") and not o.isHidden()]
 
+    def room(self):
+        """The part of the window that nothing of a phone covers: its bars and its keyboard."""
+        r = self.contentsRect()
+        return r.adjusted(0, 0, 0, min(0, self.height() - self.keyboard - r.bottom() - 1))
+
+    def _typing(self):
+        """The phone's keyboard opens or closes."""
+        way = QApplication.inputMethod()
+        r = way.keyboardRectangle()
+        points = self.devicePixelRatio() if r.width() > 1.05 * self.width() else 1      # Android counts the points of the screen
+        self.show_keyboard(round(r.height() / points) if way.isVisible() else 0)
+
+    def show_keyboard(self, high):
+        if theme.touch and high != self.keyboard:
+            self.keyboard = high
+            self.arrange()
+            for o in self.overs():
+                o.arrange()
+            self._reveal(self.focusWidget())
+
+    @property
+    def narrow(self):
+        """On a phone the sheet is above the column, not beside it."""
+        return self.width() < min(self.height(), SMALLEST[0])
+
     def arrange(self):
+        (self._above if self.narrow else self._beside)()
+
+    def _above(self):
+        """The steps, the sheet and the column under each other. The sheet has the same place on every step here too."""
+        page, r = self.pages[self.at], self.room()
+        x, y, w, end = r.x(), r.y(), r.width(), r.bottom() + 1
+        for part in (page.mid, page.foot):
+            part.wide = w - 48
+        self.steps.setGeometry(x + 24, y + 8, w - 48, 50)
+        self.head = self.foot = y + 64
+        for part in (self.sheet, self.tune, self.status, page.foot):
+            part.setVisible(not self.keyboard)              # it leaves room for little more than what is typed
+        if self.keyboard:
+            self.whole.hide()
+            return page.scroll.setGeometry(x, self.head, w, max(40, end - self.head))
+        right = x + w - 24
+        for link in (self.tune, self.status):
+            size = link.sizeHint().width()
+            link.setGeometry(right - size, self.head + 4, size, 36)
+            right -= size + 20
+        self.whole.setGeometry(x + 24, self.head + 4, self.whole.sizeHint().width(), 36)
+        for part in (self.less, self.percent, self.more):
+            part.hide()
+        self.whole.setVisible(self.sheet.zoom > 1)
+        rack, numbers = 34 / 420, 18 + 40                   # how far the rack reaches beyond the bed; room for the numbers on both sides
+        bed = min((w - numbers) / (1 + rack), max(130, r.height() - 428) * 420 / 297)           # of a short screen the column keeps some too
+        left, top = x + 18 + rack * bed + (w - numbers - (1 + rack) * bed) / 2, self.head + 44
+        high = round(top + bed * 297 / 420 + 30) - self.head - 40
+        self.sheet.setGeometry(0, self.head + 40, self.width(), high)
+        self.sheet.set_frame(left, 4, bed)
+        self.foot = self.head + 40 + high                   # where the column begins
+        if page.strip:
+            page.strip.setGeometry(x + 24, self.foot + 4, w - 48, 48)
+            self.foot += 60
+        foot = page.foot.sizeHint().height()
+        page.foot.setGeometry(x, end - 16 - foot, w, foot)
+        page.scroll.setGeometry(x, self.foot + 1, w, max(40, end - 16 - foot - 12 - self.foot - 1))
+
+    def _beside(self):
         page, wide, high = self.pages[self.at], self.width() - COLUMN, self.height()
+        for part in (page.mid, page.foot):
+            part.wide = COLUMN - 48
+        for part in (self.less, self.percent, self.more):
+            part.show()
         self.steps.setGeometry(24, 24, 280, 50)
         foot = page.foot.sizeHint().height()
         page.foot.setGeometry(0, high - 24 - foot, COLUMN - 1, foot)
@@ -186,6 +268,15 @@ class Window(QWidget):
         t, h, page = theme.now, self.height(), self.pages[self.at]
         with painting(self) as p:
             p.fillRect(self.rect(), t.ground)
+            if self.narrow:
+                w = self.width()
+                p.fillRect(0, 0, w, self.head, t.surface)
+                p.fillRect(0, self.head - 1, w, 1, t.rule)
+                p.fillRect(0, self.foot, w, h - self.foot, t.surface)
+                p.fillRect(0, self.foot, w, 1, t.rule)
+                if page.scroll.hidden()[1]:
+                    p.fillRect(0, page.scroll.geometry().bottom() + 1, w, 1, t.rule)
+                return
             p.fillRect(0, 0, COLUMN - 1, h, t.surface)
             p.fillRect(COLUMN - 1, 0, 1, h, t.rule)
             above, below = page.scroll.hidden()             # a line where the column goes on
@@ -242,10 +333,10 @@ class Window(QWidget):
         self.sheet.set_slots_open(not w.running)
         bad = False
         if w.running:
-            text = ("Paused" if w.job.state == "paused" else "Drawing") + (f" on {s.port}" if usb_ else " over Wi-Fi")
+            text = ("Paused" if w.job.state == "paused" else "Drawing") + (" over Wi-Fi" if not usb_ else f" on {s.port}" if usb.system.NAMED else "")
         elif usb_:
             bad = not self.plot.found
-            text = "Not connected" if bad else f"{s.port} ready"
+            text = "Not connected" if bad else f"{s.port} ready" if usb.system.NAMED else "Connected"
         else:
             text = "Over Wi-Fi"
         look = text, "warn" if bad else "usb" if usb_ else "wifi", ("fault" if self.at == 3 else "muted") if bad else "ink"
@@ -258,7 +349,7 @@ class Window(QWidget):
 
     def _show_sheet(self):
         w, s, choosing = self.work, self.sheet, self.at < 2
-        s.drop = EMPTY[w.source]
+        s.drop = either(EMPTY, TAP)[w.source]
         s.travel = w.settings.show_travel and self.at == 2
         s.show_settings(w.settings)
         shapes = w.shapes if choosing and w.source == "shapes" else []
@@ -278,6 +369,8 @@ class Window(QWidget):
         self.less.setEnabled(zoom > 1)
         self.more.setEnabled(zoom < 16)
         self.whole.setEnabled(zoom > 1)
+        if self.narrow:                                     # there it is only shown when there is something to fit
+            self.whole.setVisible(zoom > 1)
 
     # ----- time
 
@@ -312,9 +405,9 @@ class Window(QWidget):
     def _look(self):
         """Once a second: is the plotter's port there?"""
         s, p, self._looks = self.work.settings, self.plot, self._looks + 1
-        found, other = usb.present(s.port) if s.link == "usb" else True, ""
+        found, other = usb.system.present(s.port) if s.link == "usb" else True, ""
         if not found and self.at == 3 and not self.work.running and self._looks % 3 == 0 or (not found and self.sender() is not self.second):
-            other = next((name for name, _, likely in usb.ports() if likely and name != s.port), "")
+            other = next((name for name, _, likely in usb.system.ports() if likely and name != s.port), "")
         elif not found:
             other = p.other
         if (found, other) != (p.found, p.other):
@@ -364,7 +457,10 @@ class Window(QWidget):
         folder = self.folders[name]
         if not isinstance(folder, str):
             folder = QStandardPaths.writableLocation(folder)
-        path, _ = QFileDialog.getOpenFileName(self, title, folder, f"{kinds};;All files (*)")
+        if theme.touch:                                     # a phone knows the kinds of pictures, and would hide the rest
+            path, _ = QFileDialog.getOpenFileName(self, title, "", kinds if name == "Pictures" else "")
+        else:
+            path, _ = QFileDialog.getOpenFileName(self, title, folder, f"{kinds};;All files (*)")
         if path:
             self.folders[name] = str(Path(path).parent)
             self.open(path)
@@ -377,9 +473,11 @@ class Window(QWidget):
         trouble = ""
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            self.work.open(path)
+            self.work.open(local(path))
         except (PictureError, DocumentError, ModelError, MapError) as e:
             trouble = str(e)
+        except OSError as e:
+            trouble = f"This file can’t be read: {e.strerror or e}."
         finally:
             QApplication.restoreOverrideCursor()
         self.go(0)
@@ -398,15 +496,16 @@ class Window(QWidget):
         w = self.work
         name = w.title + (f", page {w.page + 1}" if w.source == "text" and w.pages > 1 else "")
         folder = self.folders.get("G-code") or QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
-        path, _ = QFileDialog.getSaveFileName(self, "Save the G-code", str(Path(folder) / f"{name}.gcode"), "G-code (*.gcode)")
+        start = f"{name}.gcode" if theme.touch else str(Path(folder) / f"{name}.gcode")
+        path, _ = QFileDialog.getSaveFileName(self, "Save the G-code", start, "G-code (*.gcode)")
         if not path:
             return
         try:
-            Path(path).write_bytes(w.drawing.program.text().encode("ascii", "replace"))
+            store(path, w.drawing.program.text().encode("ascii", "replace"))
             self.folders["G-code"] = str(Path(path).parent)
             self.plot.saved()
         except OSError as e:
-            self._open_over(Notice(self, "Couldn’t save the file", f"{Path(path).name}: {e.strerror or e}. Try another folder."))
+            self._open_over(Notice(self, "Couldn’t save the file", f"{name_of(path)}: {e.strerror or e}. Try another folder."))
 
     def _path(self, e):
         """The file someone drags over the window, or nothing."""
@@ -480,17 +579,35 @@ class Window(QWidget):
         i = around.index(now) if now in around else -1 if forward else 0
         to = around[(i + (1 if forward else -1)) % len(around)]
         to.setFocus(Qt.FocusReason.TabFocusReason if forward else Qt.FocusReason.BacktabFocusReason)
-        w = to.parentWidget()
+        self._reveal(to)
+        return True
+
+    @staticmethod
+    def _reveal(part):
+        """Scroll until it is seen; of a long text the line that is typed in."""
+        w = part
         while w is not None and not isinstance(w, QScrollArea):
             w = w.parentWidget()
-        if w is not None:
-            w.ensureWidgetVisible(to, 0, 24)
+        if w is not None and isinstance(part, QPlainTextEdit):
+            at = part.viewport().mapTo(w.widget(), part.cursorRect().center())
+            w.ensureVisible(at.x(), at.y(), 0, 40)
+        elif w is not None:
+            w.ensureWidgetVisible(part, 0, 24)
+
+    def _back(self):
+        """A phone's own way back was used: one step, as long as there is one."""
+        if self.at == 1 and self.style_.more:
+            self.style_.back.click()
+        elif self.at and not self.work.running:
+            self.go(self.at - 1)
+        else:
+            return False
         return True
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key.Key_Space and self.at == 2:
             self.player.toggle()
-        else:
+        elif e.key() != Qt.Key.Key_Back or not self._back():
             super().keyPressEvent(e)
 
     # ----- the end
@@ -500,7 +617,7 @@ class Window(QWidget):
         if w.running and (w.settings.link == "usb" or w.job.state in ("connecting", "copying")):
             e.ignore()
             if not self.over:
-                q = Question(self, "Stop and close?", f"{self._share()} The plotter only draws while this window is open.", "Keep drawing", "Stop and close")
+                q = Question(self, "Stop and close?", f"{self._share()} The plotter only draws while this {either('window', 'app')} is open.", "Keep drawing", "Stop and close")
                 q.said_yes.connect(self._stop_and_close)
                 self._open_over(q)
             return

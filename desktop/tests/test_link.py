@@ -213,8 +213,8 @@ def test_usb_stop_before_it_answers(plotter):
 
 
 def test_ports():
-    assert all(len(p) == 3 for p in usb.ports())
-    assert usb.present("/dev/null") and not usb.present("/dev/no-such-port")
+    assert all(len(p) == 3 for p in usb.system.ports())
+    assert usb.system.present("/dev/null") and not usb.system.present("/dev/no-such-port")
 
 
 # ---- Wi-Fi, against the pretend board of the web page's tests

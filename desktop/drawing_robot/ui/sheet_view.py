@@ -4,19 +4,19 @@ It stays in the same place on every step; only what is on the paper changes. Mea
 screens: a box of 888 by 542 with 1.7 of them per millimetre, scaled to the window. Text always stays 13 px.
 """
 from dataclasses import dataclass
-from time import perf_counter
+from time import monotonic, perf_counter
 
 import numpy as np
-from PySide6.QtCore import QByteArray, QDataStream, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform, qRgb
+from PySide6.QtCore import QByteArray, QDataStream, QEvent, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QEventPoint, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform, qRgb
 from PySide6.QtWidgets import QWidget
 
 from ..core.program import DOWN, RACK, UP, Program
 from ..core.settings import Settings
 from ..core.shapes import hit, shares
 from . import theme
-from .controls import Button
-from .theme import box, font, painting, write
+from .controls import SLIP, Button
+from .theme import box, either, font, painting, write
 
 BOX_W, BOX_H, MM, LEFT, TOP = 888, 542, 1.7, 130, 2
 BED_W, BED_H = 420, 297                     # what the frame shows: the largest sheet
@@ -209,6 +209,7 @@ class SheetView(QWidget):
     moved = Signal(float, float)            # its middle is to be here now, in mm on the upright sheet
     turned = Signal(float, float)           # the model was dragged so far, in mm on the upright sheet
     held = Signal(bool)                     # the shape or the model is being dragged, or was let go
+    asked = Signal()                        # the empty sheet was tapped
 
     def __init__(self):
         super().__init__()
@@ -222,6 +223,7 @@ class SheetView(QWidget):
         self.drop = "", ""                  # words shown while there is nothing to draw: large ones, and small ones under them
         self.drag = False                   # a file is being held over the window
         self.zoom, self.pan = 1.0, (0.0, 0.0)               # pan: what is in the back left corner of the frame, in mm
+        self.names = True                   # the pens' names beside the rack; a phone has no room for them
         self.box = QRectF(0, 0, BOX_W, BOX_H)
         self._ink, self._still, self._photo, self._others, self._held = Ink(), (None, None), (None, None), (None, None), None
         self._whole = None, 0, None, None   # the last picture of the whole sheet: its key, how far it goes, itself, and the moves with the pen up
@@ -230,7 +232,9 @@ class SheetView(QWidget):
         self._rest.timeout.connect(self._sharpen)
         self._mouse = QPointF(-1, -1)
         self._grip, self._from, self._moved = None, None, False             # what the mouse holds, since where, whether it has moved
+        self._finger, self._slip, self._pinch, self._tap = None, None, None, (0.0, QPointF())
         self.setMouseTracking(True)
+        self.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents, theme.touch)
         self.slots = [Slot("") for _ in range(4)]
         for i, s in enumerate(self.slots):
             s.setParent(self)
@@ -281,8 +285,13 @@ class SheetView(QWidget):
 
     # ----- where things are
 
-    def set_box(self, x, y, w):
-        box, self.box = self.box, QRectF(x, y, w, w * BOX_H / BOX_W)
+    def set_frame(self, x, y, w):
+        """Only the bed, its rulers and the rack, on a narrow screen: the bed this wide, with its corner here."""
+        k = w / BED_W / MM
+        self.set_box(x - LEFT * k, y - TOP * k, BOX_W * k, False)
+
+    def set_box(self, x, y, w, names=True):
+        box, self.box, self.names = self.box, QRectF(x, y, w, w * BOX_H / BOX_W), names
         self._place_slots()
         if box != self.box:
             self._stir()
@@ -331,8 +340,8 @@ class SheetView(QWidget):
         x0, m, y0, sy = self.scale(still=True)
         rack = self.settings.place()
         for i, s in enumerate(self.slots):
-            left = self.box.x() - 28
-            s.setFixedSize(round(x0 + (rack.slot_x + 10) * m - left), max(24, round(40 * self.k)))
+            left, right = (self.box.x() - 28, x0 + (rack.slot_x + 10) * m) if self.names else (0, x0)
+            s.setFixedSize(round(right - left), max(24, round((40 if self.names else self.settings.spacing * MM) * self.k)))
             s.move(round(left), round(y0 + rack.slot_y(i) * sy - s.height() / 2))
 
     def _name_slots(self):
@@ -388,7 +397,7 @@ class SheetView(QWidget):
         if not self.frame.contains(at):
             return None
         if self.shapes:
-            n = hit(self.shapes, *self._on_sheet(at), NEAR * self.settings.sheet().bed_w / self.paper().width())
+            n = hit(self.shapes, *self._on_sheet(at), either(NEAR, 16) * self.settings.sheet().bed_w / self.paper().width())
             if n >= 0:
                 return n
         return "pan" if self.zoom > 1 else "turn" if self.turns and self.paper().contains(at) else None
@@ -403,16 +412,20 @@ class SheetView(QWidget):
 
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
-            at = e.position()
-            self._grip, self._from, self._moved = self._under(at), (at, self.pan), False
-            if isinstance(self._grip, int):
-                s = self.shapes[self._grip]
-                self._from = self._on_sheet(at) - (s.x, s.y)            # from its middle to the mouse
-                self.picked.emit(self._grip)
-            self._point(at)
+            self._take(e.position())
+
+    def _take(self, at):
+        self._grip, self._from, self._moved = self._under(at), (at, self.pan), False
+        if isinstance(self._grip, int):
+            s = self.shapes[self._grip]
+            self._from = self._on_sheet(at) - (s.x, s.y)                # from its middle to the mouse
+            self.picked.emit(self._grip)
+        self._point(at)
 
     def mouseMoveEvent(self, e):
-        at = e.position()
+        self._pull(e.position())
+
+    def _pull(self, at):
         if self._grip == "pan":
             (a, (x, y)), m = self._from, self.frame.width() / BED_W * self.zoom
             self._pan_to(self.zoom, x - (at.x() - a.x()) / m, y - (at.y() - a.y()) / m)
@@ -442,8 +455,57 @@ class SheetView(QWidget):
         self._grip, self._moved = None, False
 
     def mouseDoubleClickEvent(self, e):
-        if self.frame.contains(e.position()):
-            self.zoom_to(1 if self.zoom > 1 else 3, e.position())
+        self._closer(e.position())
+
+    def _closer(self, at):
+        if self.frame.contains(at):
+            self.zoom_to(1 if self.zoom > 1 else 3, at)
+
+    # ----- fingers
+
+    def event(self, e):
+        T = QEvent.Type
+        if e.type() == T.TouchBegin and self.childAt(e.points()[0].position().toPoint()):
+            e.ignore()                                      # a slot; Qt makes a click of it
+            return False
+        if e.type() in (T.TouchBegin, T.TouchUpdate, T.TouchEnd, T.TouchCancel):
+            self._touch(e.type() == T.TouchBegin, [p.position() for p in e.points() if p.state() != QEventPoint.State.Released], e.type() == T.TouchCancel)
+            return True
+        return super().event(e)
+
+    def _touch(self, begins, at, never=False):
+        """One finger does what a mouse would, two enlarge and move the sheet. at: where they are now."""
+        if begins:
+            self._finger, self._slip, self._pinch = at[0], None, None
+            self._take(at[0])
+        if len(at) > 1:
+            f, m = self.frame, self.frame.width() / BED_W
+            middle, far = (at[0] + at[1]) / 2, max(1.0, QPointF.dotProduct(at[0] - at[1], at[0] - at[1]) ** .5)
+            if not self._pinch:                             # what is between the fingers stays between them
+                self.let_go()
+                self._finger, self._pinch = None, (self.zoom / far, self.pan[0] + (middle.x() - f.x()) / m / self.zoom, self.pan[1] + (middle.y() - f.y()) / m / self.zoom)
+            each, x, y = self._pinch
+            zoom = min(16.0, max(1.0, each * far))
+            self._pan_to(zoom, x - (middle.x() - f.x()) / m / zoom, y - (middle.y() - f.y()) / m / zoom)
+        elif at:
+            if self._pinch:                                 # one of the two is up: the other one goes on moving the sheet
+                self._pinch, self._slip = None, QPointF()
+                self._grip, self._from = "pan" if self.zoom > 1 else None, (at[0], self.pan)
+            if self._slip is None and (at[0] - self._finger).manhattanLength() > SLIP:
+                self._slip = at[0] - self._finger           # from here on it is no tap; nothing jumps
+            if self._slip is not None:
+                self._pull(at[0] - self._slip)
+        else:
+            tap = self._finger if self._slip is None and not never else None
+            self.let_go()
+            if tap is not None:
+                (when, where), self._tap = self._tap, (monotonic(), tap)
+                if self._tap[0] - when < .35 and (tap - where).manhattanLength() < 4 * SLIP:
+                    self._tap = 0.0, tap
+                    self._closer(tap)
+                elif self.frame.contains(tap) and not (self.drawing or self.picture or self.shapes):
+                    self.asked.emit()
+            self._finger = None
 
     # ----- painting
 
@@ -466,7 +528,7 @@ class SheetView(QWidget):
     def _background(self):
         """Rulers and rack; they change rarely, so they are kept as a picture."""
         s, held, d = self.settings, -1 if self._held is None else self._held, self.devicePixelRatioF()
-        key = (theme.now.name, self.size(), self.box, d, self.zoom, self.pan, held, self.chosen, s.dock, s.spacing, s.slide, s.y_switch,
+        key = (theme.now.name, self.size(), self.box, self.names, d, self.zoom, self.pan, held, self.chosen, s.dock, s.spacing, s.slide, s.y_switch,
                tuple(s.on), tuple((p.name, p.color) for p in s.rack().pens))
         if key != self._still[0]:
             picture = QPixmap(self.size() * d)
@@ -494,14 +556,14 @@ class SheetView(QWidget):
             x, text = x0 + n * fine * m, f"{n * step // 10}" + (" mm" if n == words[-1] else "")
             wide = 80
             at = x if x < f.x() + 4 else x - wide / 2
-            write(p, text, at, f.bottom() + 26 * k - 9, wide, 18, t.muted, 13, 400, "left" if x < f.x() + 4 else "centre", True)
+            write(p, text, at, f.bottom() + max(26 * k, 19) - 9, wide, 18, t.muted, 13, 400, "left" if x < f.x() + 4 else "centre", True)
         ends = sorted(((f.y() - y0) / sy, (f.bottom() - y0) / sy))
         first, last = int(np.ceil(ends[0] / fine - .01)), int(ends[1] / fine + .01)
         for n in range(first, last + 1):
             y = y0 + n * fine * sy
             p.fillRect(QRectF(f.right() + 6 * k, round(y) - (1 if y >= f.bottom() - 1 else 0), size(n), 1), t.edge)
             if n % 10 == 0:
-                write(p, f"{n * step // 10}", f.right() + 20 * k, y - 9, 40, 18, t.muted, 13, 400, "left", True)
+                write(p, f"{n * step // 10}", f.right() + max(20 * k, 10), y - 9, 40, 18, t.muted, 13, 400, "left", True)
 
     def _marks(self, p, pen):
         """Blue marks on the rulers where the pen is."""
@@ -528,7 +590,10 @@ class SheetView(QWidget):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(way)
             round_dot(p, x, y, 10.2 * k, t.recess)
-            write(p, str(i + 1), x - 20, y - max(13 * m, 10 * k + 10) - 9, 40, 18, t.muted, 13, 500, "centre")
+            if self.names:
+                write(p, str(i + 1), x - 20, y - max(13 * m, 10 * k + 10) - 9, 40, 18, t.muted, 13, 500, "centre")
+            else:                                           # the slots are too close for a number between them
+                write(p, str(i + 1), x - 11 * m - 24, y - 9, 20, 18, t.ink if s.on[i] else t.muted, 13, 500, "right")
             if i == held:
                 pass                                        # its place is empty while it draws
             elif not s.on[i]:
@@ -538,6 +603,8 @@ class SheetView(QWidget):
                 round_dot(p, x, y, 6.5 * k, QColor(pens[i].color))
             if i == self.chosen:
                 round_dot(p, x, y, 13 * k, None, t.blue, 3)
+            if not self.names:
+                continue
             wide, end_x = 60 * k + 28, self.box.x() + 60 * k
             weight = 600 if i == held else 500
             write(p, pens[i].name, end_x - wide, y - 9, wide, 18, t.ink if s.on[i] else t.muted, 13, weight, "right")

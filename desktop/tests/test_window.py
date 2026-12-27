@@ -134,7 +134,7 @@ def flaws(w):
 
 
 @pytest.mark.parametrize("goes, screens", [(lambda w, look: tour.tour(w, look, detail=60), 24), (tour.others, 13)])
-@pytest.mark.parametrize("size", [(880, 520), (1100, 700), (1280, 800), (1920, 1040)])
+@pytest.mark.parametrize("size", [(880, 520), (1100, 700), (1280, 800), (1920, 1040), (360, 560), (360, 740)])
 def test_every_screen_at_every_size(size, goes, screens):
     w, found, stops = tour.start(size=size), {}, []
 
@@ -148,6 +148,7 @@ def test_every_screen_at_every_size(size, goes, screens):
             theme.use("light")
     goes(w, look)
     w.close()
+    tour.as_phone(False)
     assert found == {} and len(stops) == screens
 
 
@@ -571,8 +572,8 @@ def test_plotter_missing(win):
 
 def test_plotter_on_another_port(win, monkeypatch):
     drawn(win)
-    monkeypatch.setattr(usb, "ports", lambda: [("COM7", "USB serial", True)])
-    monkeypatch.setattr(usb, "present", lambda name: name == "COM7")
+    monkeypatch.setattr(usb.system, "ports", lambda: [("COM7", "USB serial", True)])
+    monkeypatch.setattr(usb.system, "present", lambda name: name == "COM7")
     win.go(3)
     assert "It is on COM7 now." in words(win) and win.plot.again.text() == "Use COM7"
     win.plot.again.click()

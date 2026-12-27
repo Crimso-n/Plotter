@@ -19,6 +19,7 @@ THEMES = {name: SimpleNamespace(name=name, **{k: QColor(v) for k, v in colours.i
 }.items()}
 now = THEMES["light"]                       # the colours in use; always read as theme.now
 moves = True                                # whether parts glide; follows Windows' "Animation effects"
+touch = sys.platform == "android"           # a finger instead of a mouse
 
 ICONS = {
     "picture": '<path d="M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17"/><circle cx="15.5" cy="9" r="1.4"/>',
@@ -88,6 +89,11 @@ def use(name):
         if hasattr(w, "restyle"):
             w.restyle()
         QWidget.update(w)                   # not w.update(): lists have another function of that name
+
+
+def either(mouse, finger):
+    """What to say or how large to make something, on a computer and on a phone."""
+    return finger if touch else mouse
 
 
 def sheet(text):

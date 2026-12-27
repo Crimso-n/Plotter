@@ -1,10 +1,10 @@
 """What lies over the window: the ring around the part that has the keyboard, questions, and small panels."""
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
-from PySide6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QScrollArea, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QScrollArea, QTextEdit, QWidget
 
 from . import theme
-from .controls import Key, Row, Stack, Text, focusable, size_of
-from .theme import box, painting
+from .controls import Key, Row, Stack, Text, clear, flick, focusable, size_of, still
+from .theme import box, font, painting
 
 
 class Ring(QWidget):
@@ -97,9 +97,15 @@ class Over(QWidget):
             around[(i + (1 if forward else -1)) % len(around)].setFocus(Qt.FocusReason.TabFocusReason if forward else Qt.FocusReason.BacktabFocusReason)
         return True
 
+    def back(self):
+        """A phone's own way back was used."""
+        self.close_it()
+
     def keyPressEvent(self, e):
         if e.key() == Qt.Key.Key_Escape:
             self.close_it()
+        elif e.key() == Qt.Key.Key_Back:
+            self.back()
         e.accept()                          # no key reaches what is behind
 
     def mousePressEvent(self, e):
@@ -119,8 +125,11 @@ class Over(QWidget):
 
     def arrange(self):
         """In the middle."""
-        w, h = min(self.panel.sizeHint().width(), self.width() - 32), min(size_of(self.panel, 0), self.height() - 32)
-        self.panel.setGeometry((self.width() - w) // 2, (self.height() - h) // 2, w, h)
+        room = self.parentWidget().room()
+        if isinstance(self.panel, Stack):
+            self.panel.within(room.width() - 32)
+        w, h = min(self.panel.sizeHint().width(), room.width() - 32), min(size_of(self.panel, 0), room.height() - 32)
+        self.panel.setGeometry(room.x() + (room.width() - w) // 2, room.y() + (room.height() - h) // 2, w, h)
 
     def paintEvent(self, _):
         if self.scrim:
@@ -147,6 +156,33 @@ class Notice(Over):
         self.keep, self.yes = Key(keep, "main"), do_it and Key(do_it, "fault", big=True)
         panel.add(Row(*filter(None, (self.keep, self.yes))), 24)
         self.keep.clicked.connect(self.close_it)
+
+
+class Reading(Over):
+    """A long text, over the whole screen of a phone."""
+
+    def __init__(self, window, title, text):
+        super().__init__(window, title, Panel())
+        self.head, self.page, self.keep = Text(title, "head"), QTextEdit(), Key("Close", "main")
+        self.page.setFrameShape(QTextEdit.Shape.NoFrame)
+        self.page.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.page.setFont(font(13, 400))
+        self.page.setPlainText(text)
+        clear(self.page)
+        flick(self.page)
+        for w in (self.head, self.page, self.keep):
+            w.setParent(self.panel)
+        self.keep.clicked.connect(self.close_it)
+
+    def hideEvent(self, _):
+        still(self.page)
+
+    def arrange(self):
+        r = self.parentWidget().room().adjusted(8, 8, -8, -8)
+        self.panel.setGeometry(r)
+        self.head.setGeometry(16, 16, r.width() - 32, 28)
+        self.page.setGeometry(12, 52, r.width() - 24, r.height() - 120)
+        self.keep.setGeometry(16, r.height() - 56, r.width() - 32, self.keep.sizeHint().height())
 
 
 class Question(Notice):

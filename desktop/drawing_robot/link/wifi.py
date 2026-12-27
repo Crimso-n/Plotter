@@ -3,6 +3,7 @@ import http.client
 import json
 import re
 import socket
+import sys
 from urllib.parse import quote
 
 from .job import Job, Problem, Stopped
@@ -46,6 +47,9 @@ class WifiJob(Job):
     # ---- talking to the board
 
     def _connect(self, timeout):
+        if sys.platform == "android" and self.state != "drawing":
+            from .phone import use_wifi
+            use_wifi()
         if self._where is None:                             # look the name up once: a .local name can take a second every time
             name, _, port = self.host.partition(":")
             found = socket.getaddrinfo(name, int(port or 80), type=socket.SOCK_STREAM)

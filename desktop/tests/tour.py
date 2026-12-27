@@ -20,7 +20,7 @@ TEXT = "# Shopping list\n1. Milk and čaj\n2. Bread\n- brown, not white\nCall Ž
 
 
 def start(theme_name="light", size=(1280, 768), moves=False):
-    """The window as it is after the program starts, without a settings file."""
+    """The window as it is after the program starts, without a settings file. Narrower than 600: as on a phone."""
     app = QApplication.instance() or QApplication([])
     from drawing_robot.ui import theme
     from drawing_robot.ui.window import Window
@@ -29,6 +29,7 @@ def start(theme_name="light", size=(1280, 768), moves=False):
         theme.start()
         app.setProperty("ready", True)
     theme.moves = moves
+    as_phone(size[0] < 600)
     work = Work()
     work.settings.theme = theme_name
     theme.use(theme_name)
@@ -38,6 +39,13 @@ def start(theme_name="light", size=(1280, 768), moves=False):
     w.show()
     wait(most=.02)
     return w
+
+
+def as_phone(on):
+    """Fingers instead of a mouse, and no ports to choose from."""
+    from drawing_robot.link import usb
+    from drawing_robot.ui import theme
+    theme.touch, usb.system.NAMED = on, not on
 
 
 def wait(until=lambda: False, most=20):
