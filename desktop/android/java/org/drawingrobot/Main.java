@@ -5,8 +5,11 @@ import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets.Type;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.widget.Toast;
 import java.io.BufferedInputStream;
 import java.io.File;
@@ -30,6 +33,19 @@ public class Main extends QtActivity {
                 view.setPadding(0, 0, 0, Math.max(0, room.getInsets(Type.ime()).bottom - room.getInsets(Type.systemBars()).bottom));
                 return room;
             });
+        if (Build.VERSION.SDK_INT < 30)         // Android 10 doesn't say when the keyboard has closed
+            findViewById(android.R.id.content).addOnLayoutChangeListener((view, left, top, right, bottom, left0, top0, right0, bottom0) -> {
+                if (bottom > bottom0)
+                    view.post(this::lookForKeyboard);
+            });
+    }
+
+    /** Qt looks whether the keyboard is still open each time that the typing of a word ends. That can be before it has closed, so it does it here once more. */
+    private void lookForKeyboard() {
+        View field = getCurrentFocus();
+        InputConnection typing = field == null ? null : field.onCreateInputConnection(new EditorInfo());
+        if (typing != null)
+            typing.finishComposingText();
     }
 
     /** The phone's bars get the program's colour: it may be light while the phone is dark. From Android 15 on they show what is under them. */

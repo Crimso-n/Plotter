@@ -71,6 +71,7 @@ class Window(QWidget):
         self.setWindowTitle("Drawing Robot")
         if theme.touch:
             QApplication.setDoubleClickInterval(0)          # or Qt takes a swipe soon after a tap for one, and nothing scrolls
+            QApplication.instance().focusWindowChanged.connect(self._keys_to)
         else:
             self.setMinimumSize(*SMALLEST)
         self.setAcceptDrops(True)
@@ -254,6 +255,11 @@ class Window(QWidget):
             b2 = min(left + box, b + max(0, 480 - (b - a)))
             a = max(left, a - max(0, 480 - (b2 - a)))
             page.strip.setGeometry(COLUMN + round(a), high - 71, round(b2) - round(a), 48)
+
+    def _keys_to(self, window):
+        """Android says a little late that a list was touched. If the list has closed by then, the keys would go to a window that nobody sees."""
+        if window and not window.isVisible() and self.isVisible():
+            self.windowHandle().requestActivate()
 
     def event(self, e):
         if e.type() == e.Type.PlatformSurface and self.isVisible():

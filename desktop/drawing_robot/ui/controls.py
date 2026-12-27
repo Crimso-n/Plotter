@@ -1050,6 +1050,7 @@ class Select(QComboBox):
         view = QListView()
         view.setFont(font(15, 400, True))
         self.setView(view)
+        view.installEventFilter(self)
         self.setItemDelegate(QStyledItemDelegate(self))
         self.setMaxVisibleItems(8)
         self.activated.connect(self.changed)
@@ -1081,6 +1082,12 @@ class Select(QComboBox):
         super().mouseReleaseEvent(e)
         if theme.touch and self.rect().contains(e.position().toPoint()):
             self.showPopup()
+
+    def eventFilter(self, _, e):
+        if e.type() == QEvent.Type.KeyPress and e.key() == Qt.Key.Key_Back:     # a phone's own way back closes the open list
+            self.hidePopup()
+            return True
+        return False
 
     def wheelEvent(self, e):
         e.ignore()

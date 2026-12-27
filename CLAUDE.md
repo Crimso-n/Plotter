@@ -83,7 +83,7 @@ Same four steps, settings, styles and pen moves as the page. It draws by itself 
 **Compared with the page:** `tests/record.js` runs the page and saves what it makes in `tests/fixtures/`; the Python tests compare with that. Different on purpose:
 time estimates, broken Contour outlines mended, lines cut at the paper's edge, cleaner slices, reliefs, moiré and maps, dashes and dots suited to the pen in Shapes.
 
-**Tests** (479, about 50 s with 4 at a time; `pip install pytest pytest-xdist`), run in `desktop/`:
+**Tests** (480, about 50 s with 4 at a time; `pip install pytest pytest-xdist`), run in `desktop/`:
 ```bash
 QT_QPA_PLATFORM=offscreen python -m pytest -q -n 4 --dist worksteal tests
 ```
@@ -102,7 +102,10 @@ the `phone` fixture, `finger()` and `on_keyboard()` in `tests/test_touch.py`, an
 - The keyboard makes the window shorter; the window only knows `keyboard` (open or not) and then shows the column alone.
 - Android takes away what the window is painted on while another app is in front. `Window.event` keeps that from Qt, which would forget what changed and that it has the keyboard.
 - Half a word can be in the keyboard only (`inputMethod().commit()`). A key that a field refuses still moves the cursor.
-- A finger stays about 150 ms. A list opens as it lifts (`Select`), or it would close it again.
+- A finger held on a word brings up Cut, Copy and Paste only if Android knows where the field is. `Ring` tells it each time something moves.
+- Android 10 doesn't say when the keyboard has closed, and Qt can miss it. `Main` lets Qt look again once the app is higher.
+- A finger stays about 150 ms. A list opens as it lifts (`Select`), or it would close it again. Android says a little late that the list was touched:
+  `Window._keys_to` takes the keys back from a list that has closed. *Back* closes only the open list.
 - Files come as `content://…`, and there are no COM ports: `usb.system.NAMED` is off.
 
 **Over the cable** the phone feeds the plotter. `Keeper` (Java) shows the sign "The plotter is drawing" and keeps the app going with the screen off; when the app is wiped away it stops the

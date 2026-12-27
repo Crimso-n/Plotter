@@ -1,5 +1,6 @@
 """What lies over the window: the ring around the part that has the keyboard, questions, and small panels."""
-from PySide6.QtCore import QEvent, QPoint, QRect, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtGui import QTransform
 from PySide6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QScrollArea, QTextEdit, QWidget
 from shiboken6 import isValid
 
@@ -17,7 +18,7 @@ class Ring(QWidget):
         super().__init__(window)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.hide()
-        self.on, self._watched, self._whole = None, [], QRect()
+        self.on, self.field, self._watched, self._whole = None, None, [], QRect()
         QApplication.instance().focusChanged.connect(self._moved)
 
     def _moved(self, _, new):
@@ -27,7 +28,7 @@ class Ring(QWidget):
             w.removeEventFilter(self)
         self.on, self._watched = None, []
         if new not in (None, self.window()) and self.window().isAncestorOf(new) and (Ring.keys or isinstance(new, (QLineEdit, QPlainTextEdit)) or hasattr(new, "ring")):
-            self.on = getattr(new, "ring", new)
+            self.on, self.field = getattr(new, "ring", new), new
             w = self.on
             while w is not None and w is not self.window():
                 self._watched.append(w)
@@ -44,6 +45,7 @@ class Ring(QWidget):
         w = self.on
         if w is None or not w.isVisible() or w.visibleRegion().isEmpty():
             return self.hide()
+        self._tell()
         m, inside = self.SPACE + 3, lambda a: QRect(a.mapTo(self.window(), QPoint(0, 0)), a.size())
         self._whole = seen = inside(w).adjusted(-m, -m, m, m)
         for a in self._watched:                             # half scrolled out of sight: so is its outline
@@ -53,6 +55,13 @@ class Ring(QWidget):
         self.raise_()
         self.show()
         self.update()
+
+    def _tell(self):
+        """Android has to know where the field is, for a finger that wants to copy or paste. Qt doesn't tell it when what is around the field moves."""
+        way, at = QApplication.inputMethod(), self.field.mapTo(self.window(), QPoint(0, 0))
+        way.setInputItemTransform(QTransform.fromTranslate(at.x(), at.y()))
+        way.setInputItemRectangle(QRectF(self.field.rect()))
+        way.update(Qt.InputMethodQuery.ImInputItemClipRectangle)
 
     def paintEvent(self, _):
         with painting(self) as p:

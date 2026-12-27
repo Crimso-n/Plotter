@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 import tour
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt
-from PySide6.QtGui import QInputMethodEvent, QTextCursor, QWindow
+from PySide6.QtGui import QGuiApplication, QInputMethodEvent, QTextCursor, QWindow
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from test_window import drawn, flaws, photo
@@ -205,15 +205,17 @@ def test_the_keyboard(phone):
     at = field.viewport().mapFrom(w, before.center())
     finger(w, field.viewport(), at, reveal=False)
     assert QApplication.focusWidget() is field
+    told = lambda: QApplication.inputMethod().inputItemTransform().map(P(0, 0)) == field.mapTo(w, P(0, 0))
+    assert told()                                           # Android looks there for a finger that wants to copy or paste
     keyboard(w, 260)
     seen = w.image.scroll.geometry()
     assert not w.sheet.isVisible() and not w.image.next.isVisible() and seen.top() < before.top() and seen.bottom() == 640 - 260 - 1
     cursor = lambda: field.viewport().mapTo(w, field.cursorRect().center()).y()
-    assert seen.top() < cursor() < seen.bottom()
+    assert seen.top() < cursor() < seen.bottom() and told()
     QTest.keyClick(field, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
     QTest.keyClicks(field, " and one more")
     tour.wait(most=.02)
-    assert seen.top() < cursor() < seen.bottom()            # it follows what is typed
+    assert seen.top() < cursor() < seen.bottom() and told()                 # it follows what is typed
     keyboard(w, 0)
     assert w.sheet.isVisible() and w.image.next.isVisible() and w.image.scroll.geometry() == before
     assert w.image.scroll.verticalScrollBar().value() == 300
@@ -317,6 +319,25 @@ def test_the_way_back(phone):
         assert w.at == at
     w.open(photo("another.png"))
     assert w.at == 0
+
+
+def test_the_way_back_and_a_list(phone):
+    w, back = phone, lambda: QTest.keyClick(w.windowHandle(), Qt.Key.Key_Back)
+    w.settings(1)
+    kind = w.over.table.rows[0][1][2]
+    finger(w, kind, kind.rect().center())
+    assert kind.view().isVisible()
+    back()
+    assert not kind.view().isVisible() and w.over.panel.title == "Pens"     # only the list closes
+    # Android tells Qt a little late that a finger was on the list: its window gets the keys then, although it has closed
+    other = QWindow()
+    other.show()
+    other.requestActivate()
+    tour.wait(most=.02)
+    assert QGuiApplication.focusWindow() is other           # as when the phone's list of files is open
+    QApplication.instance().focusWindowChanged.emit(kind.view().window().windowHandle())
+    tour.wait(most=.02)
+    assert QGuiApplication.focusWindow() is w.windowHandle()
 
 
 class HandOn(QObject):
