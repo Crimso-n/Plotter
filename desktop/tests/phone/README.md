@@ -9,6 +9,8 @@ adb install -r "dist/Drawing Robot x86_64.apk"
 ```
 
 - Without KVM (`-accel off`) all of it is very slow: 3 min until Android runs, 100 s for the first start of the app after an install.
+- On a slow PC Android starts again and again, because it gives each of its parts only 60 s. 20 times as long, as soon as `adb` answers:
+  `adb root; adb shell setprop ro.hw_timeout_multiplier 20; adb shell "stop; start"`
 - NumPy crashes there on Android 15, because the pretend processor reads 16 bytes where it should read 8. This helps:
   `adb root; adb shell setprop wrap.org.drawingrobot LIBC_DEBUG_MALLOC_OPTIONS=rear_guard=64`
 - `adb shell input tap X Y` is much shorter than a real finger. Use `adb shell input swipe X Y X Y 150`: faults showed only then.
