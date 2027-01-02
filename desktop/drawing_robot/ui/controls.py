@@ -286,7 +286,7 @@ class Pick(QRadioButton):
 
 
 class Segments(Choices):
-    """Two to four short choices in a track; the chosen one stands up on a blue edge."""
+    """A few short choices in a track; the chosen one stands up on a blue edge."""
 
     class Option(Pick):
         def __init__(self, text, icon):

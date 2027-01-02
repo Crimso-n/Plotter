@@ -128,6 +128,8 @@ def drive(exe, picture, shots, seconds):
     shot("2 style")
     click(160, -46, 1.5)
     shot("3 preview")
+    click(-108, -48, 3)                                     # 100×
+    shot("3 faster")
     click(580, 34, .1)                                      # + twice, then Fit
     click(580, 34, .5)
     shot("3 zoomed")
@@ -183,7 +185,8 @@ def main(shots):
             if (settings / f).exists():
                 (settings / f).unlink()
         helpers.append(subprocess.Popen(["wine", "explorer.exe", "/desktop=shell,1920x1080"], **quiet))
-        subprocess.run(["wine", "reg", "add", r"HKLM\HARDWARE\DEVICEMAP\SERIALCOMM", "/v", r"\Device\Serial5", "/d", "COM5", "/f"], timeout=60, **quiet)
+        for what in ([r"HKLM\HARDWARE\DEVICEMAP\SERIALCOMM", "/v", r"\Device\Serial5", "/d", "COM5"], [r"HKCR\.txt", "/ve", "/d", "txtfile"]):
+            subprocess.run(["wine", "reg", "add", *what, "/f"], timeout=60, **quiet)                   # a PC has both, a new Wine neither
         plotter = FakeMarlin(fast=seconds / 6)
         if os.path.lexists(port):
             os.unlink(port)

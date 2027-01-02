@@ -2,7 +2,9 @@
 import os
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import tour
 from PIL import Image, ImageDraw
@@ -12,6 +14,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QComboBox, QLabel, QLineEdit, QScrollArea, QSlider
 from test_sources import binary_stl, cube, route_files
 
+from drawing_robot.core.program import DOWN, RACK, UP
 from drawing_robot.core.settings import Settings
 from drawing_robot.link import usb
 from drawing_robot.ui import controls, settings_view, sheet_view, steps, theme, window
@@ -239,13 +242,14 @@ def test_play(win):
     win.go(2)
     p = win.player
     assert p.playing and win.focusWidget() is p.key         # it starts by itself
-    assert tour.wait(lambda: p.t > g.seconds * .01, 5) and win.sheet.time == p.t
+    assert tour.wait(lambda: p.t > .3, 5) and win.sheet.time == p.t
     QTest.keyClick(win, K.Key_Space)
     assert not p.playing
     t = p.t
     tour.wait(most=.1)
     assert p.t == t
     p.speed.options[3].click()                              # 25×
+    p.go(g.seconds - 20)
     p.key.click()
     assert tour.wait(lambda: p.t == g.seconds, 10) and not p.playing
     p.key.click()                                           # again from the beginning
@@ -257,6 +261,25 @@ def test_play(win):
         assert win.preview.listing.at == n and p.t == pytest.approx(g.time_of_line(n) if n else 0)
     win.preview._copy()
     assert QApplication.clipboard().text() == g.text()
+
+
+def test_the_speeds_are_the_plotters(win, monkeypatch):
+    """1× is as fast as the plotter draws and 25× is 25 times that: with the pen up, down and while it swaps pens, and on a slow PC too."""
+    g, now = drawn(win), [0.0]
+    win.go(2)
+    monkeypatch.setattr(window, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    p = win.player
+    for button in p.speed.options:
+        button.click()
+        for kind in (UP, DOWN, RACK):
+            for passed in (.016, .7):                       # seconds from one picture to the next
+                p.play(False)
+                p.go(float(g.go[np.flatnonzero(g.kind == kind)[1]]))
+                p.play(True)
+                before = p.t
+                now[0] += passed
+                win._tick()
+                assert p.t - before == pytest.approx(passed * int(button.text().rstrip("×"))), (button.text(), kind, passed)
 
 
 def test_text_with_several_pages(win):

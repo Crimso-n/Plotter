@@ -7,7 +7,7 @@ from ..core.settings import CHOICES
 from ..core.sheet import PAPERS
 from ..link import usb
 from . import sources, theme
-from .controls import (NONE, Key, Link, Order, PlayKey, Progress, Rail, Readout, Row, Scroll, Segments, Stack, Tabs, Text, Titled, Toggle, glue)
+from .controls import (NONE, Key, Link, Order, PlayKey, Progress, Rail, Readout, Row, Scroll, Segments, Stack, Tabs, Text, Toggle, glue)
 from .theme import box, either, font, icon, painting, write
 from .work import clock, metres
 
@@ -261,9 +261,10 @@ class Listing(QWidget):
 
 
 class Player(QWidget):
-    """Plays the drawing on the sheet. It goes through any drawing in about 40 seconds, but shows each change of pens long enough to see."""
-    WHOLE, NARROW = 40, 440                 # NARROW: px; with less there is no room for the speeds
+    """Plays the drawing on the sheet, at 1× as fast as the plotter draws it."""
+    NARROW = 470                            # px; with less there is no room for the speeds
     moved, started = Signal(), Signal()     # started: or stopped
+    roomy = Signal(bool)                    # whether the speeds are here
 
     def __init__(self, work):
         super().__init__()
@@ -289,6 +290,7 @@ class Player(QWidget):
         w, wide = self.width(), self.speed.sizeHint().width()
         self.words.short = False
         self.speed.setVisible(w >= self.NARROW)
+        self.roomy.emit(w >= self.NARROW)
         if w < self.NARROW:
             self.key.setGeometry(0, 0, 44, 48)
             self.words.setGeometry(w - self.words.sizeHint().width(), 0, self.words.sizeHint().width(), 18)
@@ -330,11 +332,7 @@ class Player(QWidget):
     def tick(self, dt):
         """Another dt seconds have passed."""
         if self.playing and self.work.drawing:
-            g, speed = self.work.drawing.program, self.work.settings.play_speed
-            fast = max(1.0, self.whole / self.WHOLE) * speed
-            if g.position(self.t)[3] == 2:                  # swapping pens
-                fast = min(fast, 8.0 * speed)
-            self.go(self.t + dt * fast)
+            self.go(self.t + dt * self.work.settings.play_speed)
             if self.t >= self.whole:
                 self.play(False)
 
@@ -378,6 +376,9 @@ class PreviewPage(Page):
         super().__init__(work)
         m = self.mid
         m.add(Text("Watch it draw", "head"))
+        self.speeds = CHOICES["play_speed"]
+        self.speed = m.add(Segments("Playback speed", [f"{s}×" for s in self.speeds]), 12)          # where the player has no room for it
+        self.speed.changed.connect(lambda i: work.set(play_speed=self.speeds[i]))
         self.order = m.add(Order(), 8)
         self.total = m.add(Text(), 8)
         self.travel = m.add(Toggle("Show pen-up moves"), 24)
@@ -388,15 +389,12 @@ class PreviewPage(Page):
         self.listing.picked.connect(self._line)
         self.copy = m.add(Link("Copy all of it"), 4, True)
         self.copy.clicked.connect(self._copy)
-        self.speeds = CHOICES["play_speed"]
-        self.speed = Segments("Playback speed", [f"{s}×" for s in self.speeds])         # where the player has no room for it
-        self.speed.changed.connect(lambda i: work.set(play_speed=self.speeds[i]))
-        self.pace = m.add(Titled("Playback speed", self.speed), 16)
         self.time = self.foot.add(Readout())
         self.next = self.foot.add(Key("Next: Plot", "main"), 12)
         self.next.clicked.connect(lambda: self.go.emit(3))
         self.strip = self.player = Player(work)
         self.player.moved.connect(self._moved)
+        self.player.roomy.connect(lambda yes: self.speed.setVisible(not yes))
         self._seen = None
 
     def enter(self):
@@ -411,7 +409,6 @@ class PreviewPage(Page):
         w, d = self.work, self.work.drawing
         self.travel.set(w.settings.show_travel)
         self.speed.choose(self.speeds.index(w.settings.play_speed))
-        self.pace.setVisible(self.player.width() < Player.NARROW)
         self.listing.setVisible(self.code.isChecked())
         self.copy.setVisible(self.code.isChecked() and not theme.touch)         # it is more than a phone can copy at once
         read_time(self.time, w)

@@ -392,13 +392,13 @@ class Window(QWidget):
 
     def _tick(self):
         now = time.monotonic()
-        dt, self._last = now - self._last, now
+        dt, self._last = min(now - self._last, 1.0), now    # not more: a phone stops the clock while another app is in front
         if self.at == 2:
-            self.player.tick(min(dt, .1))
+            self.player.tick(dt)
         w = self.work
         if w.running and w.follow:
             if w.job.state in ("drawing", "pausing", "paused", "lost") and getattr(w.job, "known", True):
-                w.follow.step(min(dt, 1.0) if w.job.state in ("drawing", "lost") else 0, w.job.line)
+                w.follow.step(dt if w.job.state in ("drawing", "lost") else 0, w.job.line)
                 self.sheet.show_time(w.follow.t)
             if self.at == 3:
                 self.plot.follow()

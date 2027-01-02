@@ -77,13 +77,15 @@ Same four steps, settings, styles and pen moves as the page. It draws by itself 
 **G-code** (`core/program.py`): the page's moves, plus
 - arcs (`core/arcs.py`): `G2`/`G3` within .05 mm of the points; `ARC_SUPPORT` is on in the flashed firmware
 - `M204 S<acceleration>`, so the acceleration setting counts (the page's setting doesn't reach the plotter)
-- times from the real moves (`motion.seconds()`), with .3 s for each servo move
+- times from the real moves (`motion.seconds()`), with .3 s for each servo move. The preview plays on them: 1× is the plotter's real speed and the others are
+  multiples of it (the owner's wish), 100× is there to see a whole drawing in a minute or two
 - Settings → Motors → *Y switch*: *Front* (as built) or *Back* (Y counted the other way, paper in the back left corner).
 
 **Compared with the page:** `tests/record.js` runs the page and saves what it makes in `tests/fixtures/`; the Python tests compare with that. Different on purpose:
-time estimates, broken Contour outlines mended, lines cut at the paper's edge, cleaner slices, reliefs, moiré and maps, dashes and dots suited to the pen in Shapes.
+time estimates, playback speed (the page's 1× shows any drawing in about 30 s), broken Contour outlines mended, lines cut at the paper's edge, cleaner slices, reliefs,
+moiré and maps, dashes and dots suited to the pen in Shapes.
 
-**Tests** (480, about 50 s with 4 at a time; `pip install pytest pytest-xdist`), run in `desktop/`:
+**Tests** (482, about 50 s with 4 at a time; `pip install pytest pytest-xdist`), run in `desktop/`:
 ```bash
 QT_QPA_PLATFORM=offscreen python -m pytest -q -n 4 --dist worksteal tests
 ```

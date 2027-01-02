@@ -95,7 +95,8 @@ The window is the plotter seen from above, with its front at the bottom. Paper, 
 1. **Image**: a picture, text (typed, or from a Word or text file), a 3D model (STL, OBJ), a map around a route (GPX, KML, KMZ, TCX), or shapes. Drop a file
    anywhere on the window or try one of the samples. The paper size is chosen here too.
 2. **Style**: how it is drawn. Every change shows at once, there is no Slice button.
-3. **Preview**: plays the drawing and shows its G-code. The time is worked out from the moves the plotter really makes.
+3. **Preview**: plays the drawing and shows its G-code. The time is worked out from the moves the plotter really makes. At **1×** the pen goes as fast as on the
+   plotter; 2×, 5×, 25× and 100× are that many times faster.
 4. **Plot**: says what to get ready, sends the drawing, and then shows where the pen is, with **Pause** and **Stop**. Over USB the window has to stay open until the
    drawing is done. Over Wi-Fi the plotter draws by itself.
 

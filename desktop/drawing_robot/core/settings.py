@@ -16,7 +16,7 @@ RANGES = {
 }
 CHOICES = {
     "theme": ("light", "dark"), "paper": tuple(PAPERS), "turn": ("cw", "ccw"), "microsteps": (8, 16, 32),
-    "y_switch": ("front", "back"), "link": ("usb", "wifi"), "play_speed": (1, 2, 5, 25),
+    "y_switch": ("front", "back"), "link": ("usb", "wifi"), "play_speed": (1, 2, 5, 25, 100),
     "baud": (57600, 115200, 250000, 500000, 1000000),
 }
 

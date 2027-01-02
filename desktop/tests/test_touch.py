@@ -377,6 +377,19 @@ def test_back_from_another_app(phone):
     assert w.work.settings.draw_speed == 55
 
 
+def test_the_speeds_are_in_sight(phone):
+    """Beside the player's rail where it stays long enough, otherwise at the top of the column; also after a phone or a tablet is turned."""
+    w = phone
+    drawn(w)
+    w.go(2)
+    for size in ((360, 740), (740, 360), (1200, 800), (800, 1200), (840, 700), (320, 640)):
+        w.resize(*size)
+        tour.wait(most=.03)
+        there = [s for s in (w.player.speed, w.preview.speed) if s.isVisible()]
+        assert len(there) == 1 and there[0].visibleRegion().boundingRect() == there[0].rect(), size
+        assert w.player.rail.width() > 110, size
+
+
 def test_nothing_stays_lit_under_a_finger(phone):
     from drawing_robot.ui.controls import hovered
     w = phone
